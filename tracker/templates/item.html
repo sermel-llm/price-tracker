@@ -208,7 +208,7 @@
         {% set manual = manual_point_today(source) %}
         <tr id="source-{{ source.id }}">
           <td>
-            <span class="nowrap"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
+            <span class="source-name"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
             {% if best and best.source.id == source.id %}<span class="badge ok">Лучшая</span>{% endif %}
             {% if source.method == "llm" %}<span class="badge ai" title="цену извлекает Claude">{{ icon("sparkles") }}Claude</span>
             {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}Через Claude</span>{% endif %}</span>
@@ -226,13 +226,13 @@
               {# Источник с ошибкой обхода: цену можно ввести вручную — действует сегодня.
                  Окно — нативный popover браузера в стиле Basecoat Popover #}
               {% if manual %}
-                <button type="button" class="btn ghost sm icon-only" popovertarget="manual-{{ source.id }}"
+                <button type="button" class="btn sm icon-only" popovertarget="manual-{{ source.id }}"
                         style="anchor-name: --manual-{{ source.id }}" title="Ввести цену вручную" aria-label="Ввести цену вручную">{{ icon("pencil") }}</button>
               {% else %}
                 <button type="button" class="btn sm" popovertarget="manual-{{ source.id }}"
                         style="anchor-name: --manual-{{ source.id }}">{{ icon("plus") }}Добавить вручную</button>
               {% endif %}
-              <div popover id="manual-{{ source.id }}" class="popover" style="position-anchor: --manual-{{ source.id }}">
+              <div popover id="manual-{{ source.id }}" class="popover manual-popover" style="position-anchor: --manual-{{ source.id }}">
                 <form method="post" action="/sources/{{ source.id }}/manual">
                   <div class="popover-head"><strong>Цена вручную</strong>
                     <div class="sub">Обход {{ source.domain }} не проходит. Цена действует до конца дня.</div></div>
@@ -246,7 +246,19 @@
                   <div class="prev-price"><span title="{{ known.checked_at | local }}">Предыдущая цена: <strong>{{ known_rub }} ₽</strong></span>
                     <button type="button" class="btn ghost sm icon-only" title="Вставить в поле" aria-label="Вставить предыдущую цену в поле"
                             onclick="const f = this.form.elements.price; f.value = '{{ known_rub }}'; f.focus()">{{ icon("copy") }}</button></div>
+                  {% else %}
+                  {# Цен у источника ещё не было (новая ссылка, обход ни разу не прошёл) #}
+                  <div class="prev-price faint"><span>Предыдущей цены пока нет</span>
+                    <button type="button" class="btn ghost sm icon-only" disabled title="Копировать нечего" aria-label="Предыдущей цены нет">{{ icon("copy") }}</button></div>
                   {% endif %}
+                  {# Наличие: по умолчанию — как при последней проверке (или ручном вводе) #}
+                  {% set known_av = (manual or last_known_point(source)).availability if (manual or last_known_point(source)) else "in_stock" %}
+                  {% set known_av = known_av if known_av in ("in_stock", "out_of_stock", "preorder") else "in_stock" %}
+                  <div class="segmented three" role="radiogroup" aria-label="Наличие">
+                    {% for value, label in (("in_stock", "В наличии"), ("out_of_stock", "Нет в наличии"), ("preorder", "Под заказ")) %}
+                    <label><input type="radio" name="availability" value="{{ value }}" {% if value == known_av %}checked{% endif %}><span>{{ label }}</span></label>
+                    {% endfor %}
+                  </div>
                   {# «Сохранить» первой в разметке — её нажимает Enter; на экране она справа (order) #}
                   <div class="popover-actions">
                     <button class="btn sm primary" style="order: 3">Сохранить</button>
@@ -259,7 +271,9 @@
             {% endif %}
           </div></td>
           <td class="nowrap">
-            {% if manual %}<span class="badge manual" title="Цена введена вручную, действует сегодня">{{ icon("pencil") }}Вручную</span>
+            {# Наличие показываем и для ручной цены; что цена ручная — видно по ✎ у цены #}
+            {% if manual and manual.availability == "in_stock" %}<span class="badge ok" title="Введено вручную, действует сегодня">В наличии</span>
+            {% elif manual %}<span class="badge" title="Введено вручную, действует сегодня">{{ availability_labels[manual.availability] | capitalize }}</span>
             {% elif source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
             {% elif last and last.availability == "in_stock" %}<span class="badge ok">В наличии</span>
             {% elif last %}<span class="badge">{{ availability_labels[last.availability] | capitalize }}</span>
@@ -291,11 +305,24 @@
     <div class="panel-foot body" style="padding:12px 16px">
       {% if error %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>Не удалось добавить: {{ error }}</span></div>{% endif %}
       {% if offer_llm %}
-        <form method="post" action="/items/{{ item.id }}/sources" class="row">
+        <script>
+      // «Попробовать через Claude»: вращение вместо ✦ и таймер, пока сервер ждёт ответ Claude
+      function claudeBusy(button) {
+        const text = button.querySelector(".claude-text"), started = Date.now();
+        button.classList.add("busy");
+        const tick = () => {
+          const s = Math.floor((Date.now() - started) / 1000);
+          text.textContent = `Claude читает страницу… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+        };
+        tick(); setInterval(tick, 1000);
+      }
+        </script>
+        <form method="post" action="/items/{{ item.id }}/sources" class="row" onsubmit="claudeBusy(this.querySelector('.claude'))">
           <input type="hidden" name="url" value="{{ url }}">
           <input type="hidden" name="use_llm" value="true">
           <span class="sub" style="flex:1;min-width:220px">Страница открылась, но парсер не нашёл цену. Claude может прочитать её сам (медленнее, расходует дневной лимит).</span>
-          <button class="btn">{{ icon("sparkles") }}Попробовать через Claude</button>
+          {# Claude читает страницу 10–60 с: иконка сменяется вращением, рядом — секунды ожидания #}
+          <button class="btn claude"><span class="when-idle">{{ icon("sparkles") }}</span><span class="when-busy">{{ icon("loader-circle") }}</span><span class="claude-text">Попробовать через Claude</span></button>
         </form>
       {% endif %}
       {% if offer_manual %}
