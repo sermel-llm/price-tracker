@@ -240,6 +240,13 @@
                   <span class="input-unit"><input name="price" inputmode="decimal" data-thousands autofocus onfocus="this.select()"
                     placeholder="Например, 25 990" required aria-label="Цена, ₽"
                     value="{{ (manual.effective_price // 100) | thousands if manual else '' }}"><span class="unit">₽</span></span>
+                  {# Последняя цена источника в базе: кнопка «копировать» переносит её в поле #}
+                  {% set known = last_known_point(source) %}
+                  {% if known %}{% set known_rub = (known.effective_price // 100) | thousands %}
+                  <div class="prev-price"><span title="{{ known.checked_at | local }}">Предыдущая цена: <strong>{{ known_rub }} ₽</strong></span>
+                    <button type="button" class="btn ghost sm icon-only" title="Вставить в поле" aria-label="Вставить предыдущую цену в поле"
+                            onclick="const f = this.form.elements.price; f.value = '{{ known_rub }}'; f.focus()">{{ icon("copy") }}</button></div>
+                  {% endif %}
                   {# Наличие: по умолчанию — как при последней проверке (или ручном вводе) #}
                   {% set known_av = (manual or last_known_point(source)).availability if (manual or last_known_point(source)) else "in_stock" %}
                   {% set known_av = known_av if known_av in ("in_stock", "out_of_stock", "preorder") else "in_stock" %}
@@ -248,13 +255,6 @@
                     <label><input type="radio" name="availability" value="{{ value }}" {% if value == known_av %}checked{% endif %}><span>{{ label }}</span></label>
                     {% endfor %}
                   </div>
-                  {# Последняя цена источника в базе: кнопка «копировать» переносит её в поле #}
-                  {% set known = last_known_point(source) %}
-                  {% if known %}{% set known_rub = (known.effective_price // 100) | thousands %}
-                  <div class="prev-price"><span title="{{ known.checked_at | local }}">Предыдущая цена: <strong>{{ known_rub }} ₽</strong></span>
-                    <button type="button" class="btn ghost sm icon-only" title="Вставить в поле" aria-label="Вставить предыдущую цену в поле"
-                            onclick="const f = this.form.elements.price; f.value = '{{ known_rub }}'; f.focus()">{{ icon("copy") }}</button></div>
-                  {% endif %}
                   {# «Сохранить» первой в разметке — её нажимает Enter; на экране она справа (order) #}
                   <div class="popover-actions">
                     <button class="btn sm primary" style="order: 3">Сохранить</button>
