@@ -281,6 +281,7 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 
 /* Ручной ввод цены у источника с ошибкой: кнопка + окно (Basecoat Popover) */
 .btn.icon-only { padding: 0 6px; }
+.btn.sm.icon-only { width: 28px; padding: 0; justify-content: center; }
 .popover { margin: 0; width: 300px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgb(0 0 0 / .25); text-align: left; white-space: normal; }
 /* Окно открывается под кнопкой там, где браузер умеет привязку (anchor positioning); иначе — по центру */

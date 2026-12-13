@@ -226,7 +226,7 @@
               {# Источник с ошибкой обхода: цену можно ввести вручную — действует сегодня.
                  Окно — нативный popover браузера в стиле Basecoat Popover #}
               {% if manual %}
-                <button type="button" class="btn ghost sm icon-only" popovertarget="manual-{{ source.id }}"
+                <button type="button" class="btn sm icon-only" popovertarget="manual-{{ source.id }}"
                         style="anchor-name: --manual-{{ source.id }}" title="Ввести цену вручную" aria-label="Ввести цену вручную">{{ icon("pencil") }}</button>
               {% else %}
                 <button type="button" class="btn sm" popovertarget="manual-{{ source.id }}"
