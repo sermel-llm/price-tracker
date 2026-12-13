@@ -8,7 +8,7 @@
   --accent: #16a34a; --accent-soft: #dcfce7;   /* «перк»: хорошая цена */
   --warn: #d97706; --warn-soft: #fef3c7;
   --danger: #dc2626; --danger-soft: #fee2e2;
-  --info: #2563eb;
+  --info: #2563eb; --info-soft: #dbeafe;
   --radius: 8px;
   --gap: 16px;   /* модульная сетка: один зазор для всех колонок и рядов */
   --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -24,7 +24,7 @@
     --accent: #4ade80; --accent-soft: #052e16;
     --warn: #fbbf24; --warn-soft: #3b2a06;
     --danger: #f87171; --danger-soft: #3f1212;
-    --info: #60a5fa;
+    --info: #60a5fa; --info-soft: #172554;
   }
 }
 :root[data-theme="dark"] {
@@ -35,7 +35,7 @@
   --accent: #4ade80; --accent-soft: #052e16;
   --warn: #fbbf24; --warn-soft: #3b2a06;
   --danger: #f87171; --danger-soft: #3f1212;
-  --info: #60a5fa;
+  --info: #60a5fa; --info-soft: #172554;
 }
 
 @font-face { font-family: "Geist"; src: url("/static/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -128,7 +128,7 @@ td.r, th.r { text-align: right; }
 .badge.ok { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .badge.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
 .badge.err { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
-.badge.ai { color: var(--info); border-color: color-mix(in srgb, var(--info) 35%, transparent); }
+.badge.ai { color: var(--info); background: var(--info-soft); border-color: transparent; }
 .delta-down { color: var(--accent); }
 .delta-up { color: var(--danger); }
 
@@ -374,3 +374,15 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .crawl-progress:is([data-state="ok"], [data-state="warn"]) .crawl-result { display: block; font-size: 13px; font-weight: 500; }
 .crawl-progress[data-state="ok"] .crawl-result { color: var(--accent); }
 .crawl-progress[data-state="warn"] .crawl-result { color: var(--warn); }
+/* Строка магазина: домен и бейджи по одной линии */
+.source-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* Наличие при ручном вводе — три сегмента */
+.segmented.three { grid-template-columns: repeat(3, 1fr); }
+.segmented.three span { padding: 5px 2px; font-size: 12px; white-space: nowrap; }
+.popover.manual-popover { width: 340px; }
+/* «Попробовать через Claude»: синяя заливка при наведении, во время чтения — вращение и таймер */
+.btn.claude:hover { color: var(--info); background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 35%, transparent); }
+.btn.claude .when-busy { display: none; }
+.btn.claude.busy { color: var(--info); background: var(--info-soft); pointer-events: none; }
+.btn.claude.busy .when-idle { display: none; }
+.btn.claude.busy .when-busy { display: inline-flex; animation: spin 1s linear infinite; }

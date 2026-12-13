@@ -545,9 +545,17 @@ def delete_source(session: SessionDep, source_id: int):
 
 @app.post("/sources/{source_id}/manual", response_class=HTMLResponse)
 def save_manual_price(
-    request: Request, session: SessionDep, source_id: int, price: Annotated[str, Form()] = ""
+    request: Request,
+    session: SessionDep,
+    source_id: int,
+    price: Annotated[str, Form()] = "",
+    availability: Annotated[Availability, Form()] = Availability.IN_STOCK,
 ):
-    """Цена, введённая вручную для источника с ошибкой обхода. Одна на день: повтор заменяет."""
+    """Цена и наличие, введённые вручную для источника с ошибкой обхода.
+
+    Одна на день: повтор заменяет. «Нет в наличии» / «под заказ» — цена видна, но в лучшую
+    цену идёт, только если ни в одном магазине товара нет в наличии (как у обхода).
+    """
     source = session.get(Source, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Источник не найден")
@@ -567,7 +575,7 @@ def save_manual_price(
             checked_at=utcnow(),
             regular_price=amount,
             effective_price=amount,
-            availability=Availability.IN_STOCK,
+            availability=availability,
             method=SourceMethod.MANUAL,
         )
     )

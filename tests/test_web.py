@@ -475,7 +475,7 @@ def test_manual_price_counts_in_best_and_replaces_same_day(client):
     best = best_price(session.get(Item, 1))
     assert best.price == 2750000 and best.source.domain == "dns.ru"
     page = client.get("/items/1").text
-    assert "Вручную" in page and 'value="27 500"' in page.replace("\xa0", " ")
+    assert "Введено вручную" in page and 'value="27 500"' in page.replace("\xa0", " ")
 
 
 def test_manual_price_validation_and_expiry(client, monkeypatch):
@@ -609,3 +609,22 @@ def test_add_source_without_check_when_shop_blocks(client):
     page = client.get("/items/1").text
     assert "onlinetrade.ru" in page and "HTTP 403: сайт блокирует запросы" in page
     assert "Добавить вручную" in page
+
+
+def test_manual_price_with_availability(client):
+    from tracker.models import PricePoint, Source
+
+    session = next(app.dependency_overrides[get_session]())
+    source = Source(item_id=1, url="https://www.mvideo.ru/p/1", domain="mvideo.ru", enabled=True)
+    source.last_error = "капча"
+    session.add(source)
+    session.commit()
+    client.post(
+        f"/sources/{source.id}/manual", data={"price": "97 778", "availability": "out_of_stock"}
+    )
+    session.expire_all()
+    point = session.query(PricePoint).filter_by(source_id=source.id).one()
+    assert point.availability == "out_of_stock" and point.effective_price == 9777800
+    page = client.get("/items/1").text
+    assert 'title="Введено вручную, действует сегодня">Нет в наличии</span>' in page
+    assert 'value="out_of_stock" checked' in page  # окно помнит выбранное наличие
