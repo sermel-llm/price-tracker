@@ -187,3 +187,20 @@ def test_cli_not_logged_in(tmp_path):
 def test_cli_missing():
     with pytest.raises(LlmError, match="не установлен"):
         ClaudeCli("/nonexistent/claude", "haiku").ask("s", "p")
+
+
+def test_auth_error_is_explained(monkeypatch):
+    import json
+    import subprocess
+
+    from tracker.llm import ClaudeCli, LlmError
+
+    reply = {
+        "is_error": True,
+        "result": "Failed to authenticate: this login reached its time limit and cannot be "
+        "renewed. Run `claude auth login` to sign in again, or use `claude setup-token`",
+    }
+    done = subprocess.CompletedProcess([], 1, stdout=json.dumps(reply), stderr="")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: done)
+    with pytest.raises(LlmError, match="нужен новый токен"):
+        ClaudeCli("claude", "haiku").ask("system", "prompt")

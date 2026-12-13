@@ -51,6 +51,10 @@ PROMPT = """Страница: {url}
 </page>"""
 
 
+# Ответ CLI, когда вход истёк или токен неверный (текст на английском)
+AUTH_ERROR = re.compile(r"authenticat|log ?in|setup-token|oauth|401|unauthori[sz]ed", re.I)
+
+
 class LlmError(Exception):
     """Claude не помог. Текст показываем пользователю."""
 
@@ -82,7 +86,14 @@ class ClaudeCli:
             log.warning("claude -p: код %s, stderr: %s", done.returncode, done.stderr[-500:])
             raise LlmError("Claude вернул не JSON (вход выполнен?)") from None
         if reply.get("is_error") or done.returncode != 0:
-            raise LlmError(f"ошибка Claude: {str(reply.get('result', ''))[:200]}")
+            text = str(reply.get("result", ""))
+            log.warning("claude -p: %s", text[:500])
+            if AUTH_ERROR.search(text):
+                raise LlmError(
+                    "Claude не может войти на сервере — нужен новый токен: "
+                    "`claude setup-token`, затем CLAUDE_CODE_OAUTH_TOKEN в .env и перезапуск"
+                )
+            raise LlmError(f"ошибка Claude: {text[:200]}")
         return str(reply.get("result", ""))
 
 
