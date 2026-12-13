@@ -386,3 +386,4 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .btn.claude.busy { color: var(--info); background: var(--info-soft); pointer-events: none; }
 .btn.claude.busy .when-idle { display: none; }
 .btn.claude.busy .when-busy { display: inline-flex; animation: spin 1s linear infinite; }
+.prev-price.faint, .prev-price.faint .btn { color: var(--faint); }

@@ -246,6 +246,10 @@
                   <div class="prev-price"><span title="{{ known.checked_at | local }}">Предыдущая цена: <strong>{{ known_rub }} ₽</strong></span>
                     <button type="button" class="btn ghost sm icon-only" title="Вставить в поле" aria-label="Вставить предыдущую цену в поле"
                             onclick="const f = this.form.elements.price; f.value = '{{ known_rub }}'; f.focus()">{{ icon("copy") }}</button></div>
+                  {% else %}
+                  {# Цен у источника ещё не было (новая ссылка, обход ни разу не прошёл) #}
+                  <div class="prev-price faint"><span>Предыдущей цены пока нет</span>
+                    <button type="button" class="btn ghost sm icon-only" disabled title="Копировать нечего" aria-label="Предыдущей цены нет">{{ icon("copy") }}</button></div>
                   {% endif %}
                   {# Наличие: по умолчанию — как при последней проверке (или ручном вводе) #}
                   {% set known_av = (manual or last_known_point(source)).availability if (manual or last_known_point(source)) else "in_stock" %}
