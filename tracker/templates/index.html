@@ -224,7 +224,17 @@
         const tbody = row.parentElement;
         const key = (r) => [r.classList.contains("critical") ? 0 : 1, r.classList.contains("critical") ? r.dataset.name : "", Number(r.dataset.item)];
         const cmp = (a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1].localeCompare(y[1], "ru") || x[2] - y[2]; };
+        // Анимация перестановки (FLIP): запомнить места строк → переставить → плавно перевести со старых мест
+        const before = new Map([...tbody.rows].map((r) => [r, r.getBoundingClientRect().top]));
         [...tbody.rows].sort(cmp).forEach((r) => tbody.append(r));
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          for (const r of tbody.rows) {
+            const dy = before.get(r) - r.getBoundingClientRect().top;
+            if (!dy) continue;
+            r.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }],
+                      { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" });
+          }
+        }
         return post(`/items/${row.dataset.item}/critical`, on ? { on: "true" } : {});
       }
       const track = e.target.closest("[data-track]");
