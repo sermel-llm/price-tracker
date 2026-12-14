@@ -115,7 +115,7 @@
         {% else %}
           <div class="empty">В категории пока нет товаров.</div>
         {% endif %}
-        <form method="post" action="/items" class="panel-foot row">
+        <form method="post" action="/items" class="panel-foot row" data-add-item>
           <input type="hidden" name="category_id" value="{{ category.id }}">
           <input name="name" placeholder="Название нового товара" required style="flex:1;min-width:200px">
           <button class="btn">{{ icon("plus") }}Добавить товар</button>
@@ -213,6 +213,37 @@
       if (bulk.dataset.bulk === "on") data.push(["on", "true"]);
       await post("/items/track-bulk", data);
       location.reload();
+    });
+    // Добавление товара без перезагрузки: форма уходит в фоне, категория и счётчики подменяются
+    // свежими с сервера, новая строка «вылетает» из поля добавления на своё место
+    document.addEventListener("submit", async (e) => {
+      const form = e.target.closest("[data-add-item]");
+      if (!form) return;
+      e.preventDefault();
+      const input = form.querySelector("input[name=name]");
+      if (!input.value.trim()) return;
+      const section = form.closest("[data-category]");
+      const from = input.getBoundingClientRect();
+      const known = new Set([...section.querySelectorAll("[data-item]")].map((r) => r.dataset.item));
+      form.querySelector("button").disabled = true;
+      await post("/items", new FormData(form));
+      const html = await (await fetch("/", { cache: "no-store" })).text();
+      const fresh = new DOMParser().parseFromString(html, "text/html");
+      const freshSection = fresh.getElementById(section.id);
+      const freshStats = fresh.querySelector(".stats");
+      if (!freshSection) return location.reload();
+      document.querySelector(".stats")?.replaceWith(freshStats);
+      section.replaceWith(freshSection);
+      const row = [...freshSection.querySelectorAll("[data-item]")].find((r) => !known.has(r.dataset.item));
+      freshSection.querySelector("[data-add-item] input[name=name]")?.focus();
+      if (!row || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const to = row.getBoundingClientRect();
+      row.animate(
+        [{ transform: `translateY(${from.top - to.top}px)`, opacity: 0.2 }, { transform: "none", opacity: 1 }],
+        { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" },
+      );
+      row.animate([{ background: "var(--accent-soft)" }, { background: "transparent" }],
+                  { duration: 1400, delay: 300, easing: "ease-out" });
     });
     document.addEventListener("click", async (e) => {
       const section = e.target.closest("[data-category]");
