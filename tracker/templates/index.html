@@ -71,12 +71,12 @@
                       title="Обновить цены категории">{{ icon("refresh-cw") }}Обновить</button>
             </form>
           {% endif %}
-          {% if not category.items %}
-            <form method="post" action="/categories/{{ category.id }}/delete"
-                  onsubmit="return confirm('Удалить пустую категорию «{{ category.name }}»?')">
-              <button class="btn ghost sm">{{ icon("trash-2") }}Удалить категорию</button>
-            </form>
-          {% endif %}
+          {# Удалить можно любую категорию; с товарами — после подтверждения с их числом #}
+          {% set n = category.items | length %}
+          <form method="post" action="/categories/{{ category.id }}/delete" onsubmit="return confirm(this.dataset.confirm)"
+                data-confirm="{{ ('Удалить пустую категорию «' ~ category.name ~ '»?') if not n else ('Удалить категорию «' ~ category.name ~ '» вместе с ' ~ plural(n, 'товаром', 'товарами', 'товарами') ~ ', их ссылками и историей цен? Отменить нельзя.') }}">
+            <button class="btn ghost sm icon-only" title="Удалить категорию" aria-label="Удалить категорию">{{ icon("trash-2") }}</button>
+          </form>
         </div>
         {% if items %}
         <table class="items">

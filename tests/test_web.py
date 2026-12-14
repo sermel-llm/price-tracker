@@ -248,13 +248,11 @@ def test_import_error_rolls_back(client):
     assert "Импортная" not in client.get("/").text  # первый товар тоже не сохранился
 
 
-def test_delete_empty_category_only(client):
+def test_delete_empty_category(client):
     client.post("/categories", data={"name": "Пустая"})
-    page = client.get("/").text
-    assert page.count("Удалить категорию") == 1  # у «Накопителей» есть товар — кнопки нет
-    assert client.post("/categories/1/delete").status_code == 400
+    assert "Удалить пустую категорию «Пустая»?" in client.get("/").text
     page = client.post("/categories/2/delete").text
-    assert "Пустая" not in page
+    assert "<h2>Пустая</h2>" not in page and "<h2>Накопители</h2>" in page
 
 
 @respx.mock
@@ -670,3 +668,17 @@ def test_bulk_tracking_and_critical(client):
 def test_toml_keeps_critical_flag(client):
     client.post("/items/1/critical", data={"on": "true"})
     assert "critical = true" in client.get("/export.toml").text
+
+
+def test_delete_category_with_items(client):
+    from tracker.models import Item, Source
+
+    session = next(app.dependency_overrides[get_session]())
+    session.add(Source(item_id=1, url="https://www.kns.ru/x/", domain="kns.ru", enabled=True))
+    session.commit()
+    page = client.get("/").text
+    assert "вместе с 1 товаром" in page  # подтверждение называет число товаров
+    client.post("/categories/1/delete")
+    session.expire_all()
+    assert session.query(Item).count() == 0 and session.query(Source).count() == 0
+    assert "<h2>Накопители</h2>" not in client.get("/").text

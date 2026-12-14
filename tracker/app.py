@@ -50,6 +50,7 @@ from tracker.models import (
 )
 from tracker.notify import service as notify_service
 from tracker.notify import telegram
+from tracker.notify.messages import plural as messages_plural
 from tracker.parsers.base import parse_price
 from tracker.pricing import (
     all_time_low,
@@ -412,6 +413,7 @@ AVAILABILITY_LABELS = {
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
 templates.env.globals["app_version"] = __version__
 templates.env.globals["crawl_running"] = is_crawl_running
+templates.env.globals["plural"] = messages_plural
 # Крутится только кнопка, запустившая обход; остальные просто неактивны
 templates.env.globals["crawl_spins"] = lambda key: (
     is_crawl_running() and crawl_module.progress.key == key
@@ -903,12 +905,15 @@ async def import_toml(request: Request, session: SessionDep, file: UploadFile):
 
 @app.post("/categories/{category_id}/delete")
 def delete_category(session: SessionDep, category_id: int):
-    """Удалить можно только пустую категорию: товары сначала удаляются или переносятся."""
+    """Удалить категорию вместе с товарами (их ссылки, цены и фото удаляются каскадом).
+
+    Подтверждение с числом товаров спрашивает страница.
+    """
     category = session.get(Category, category_id)
     if category is None:
         raise HTTPException(status_code=404, detail="Категория не найдена")
-    if category.items:
-        raise HTTPException(status_code=400, detail="В категории есть товары")
+    for item in list(category.items):
+        session.delete(item)
     session.delete(category)
     session.commit()
     return RedirectResponse("/", status_code=303)
