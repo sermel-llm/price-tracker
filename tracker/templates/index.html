@@ -221,10 +221,14 @@
     const ease = "cubic-bezier(.2, .8, .2, 1)";
     // Свежие категории и счётчики с сервера без перезагрузки. Всё, что осталось на странице,
     // плавно переезжает со старых мест на новые (FLIP); возвращает новые строки и категории
-    async function refresh() {
+    // Действие в фоне: сервер сразу отвечает свежей главной (один запрос вместо двух)
+    const act = async (url, data) =>
+      (await fetch(url, { method: "POST", body: new URLSearchParams(data), headers: { "X-Return": "page" } })).text();
+    async function refresh(html) {
       const key = (el) => (el.dataset.item ? "i" + el.dataset.item : "c" + el.dataset.category);
       const before = new Map([...document.querySelectorAll("[data-item], [data-category]")].map((el) => [key(el), el.getBoundingClientRect().top]));
-      const fresh = new DOMParser().parseFromString(await (await fetch("/", { cache: "no-store" })).text(), "text/html");
+      html ??= await (await fetch("/", { cache: "no-store" })).text();
+      const fresh = new DOMParser().parseFromString(html, "text/html");
       document.querySelector(".stats").replaceWith(fresh.querySelector(".stats"));
       const list = document.querySelector("[data-categories]");
       list.replaceWith(fresh.querySelector("[data-categories]"));
@@ -262,13 +266,17 @@
       const from = input.getBoundingClientRect();
       const isItem = form.matches("[data-add-item]");
       const sectionId = isItem && form.closest("[data-category]").id;
-      form.querySelector("button").disabled = true;
-      await post(form.getAttribute("action"), new FormData(form));
-      const added = await refresh();
+      const button = form.querySelector("button");
+      button.disabled = true;
+      const added = await refresh(await act(form.getAttribute("action"), new FormData(form)));
       if (isItem) {
         flyIn(added.find((el) => el.dataset.item), from);
         document.getElementById(sectionId)?.querySelector("[data-add-item] input[name=name]")?.focus();
       } else {
+        // Форма новой категории остаётся на странице: очистить поле и вернуть кнопку
+        input.value = "";
+        button.disabled = false;
+        input.focus();
         flyIn(added.find((el) => el.dataset.category), from);
       }
     });
@@ -280,10 +288,9 @@
       else if (form.action.match(/\/categories\/\d+\/delete$/)) gone = [form.closest("[data-category]")];
       else return;
       e.preventDefault();
-      const body = new FormData(form);
-      await swipeOut(gone.filter(Boolean));
-      await post(form.getAttribute("action"), body);
-      await refresh();
+      // Запрос — одновременно с анимацией: к концу «смахивания» ответ обычно уже пришёл
+      const [html] = await Promise.all([act(form.getAttribute("action"), new FormData(form)), swipeOut(gone.filter(Boolean))]);
+      await refresh(html);
     });
     document.addEventListener("click", async (e) => {
       const section = e.target.closest("[data-category]");

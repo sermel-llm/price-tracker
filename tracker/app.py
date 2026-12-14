@@ -151,6 +151,18 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     return templates.TemplateResponse(request, "index.html", context)
 
 
+def home_after_action(request: Request, session: Session):
+    """После добавления или удаления на главной.
+
+    Страница шлёт запрос в фоне с заголовком X-Return: page — сразу отдаём свежую главную,
+    без второго запроса (меньше задержка через медленную сеть). Иначе — обычный переход на /.
+    """
+    if request.headers.get("x-return") == "page":
+        session.expire_all()
+        return index(request, session)
+    return RedirectResponse("/", status_code=303)
+
+
 def journal_text(row: NotificationLog) -> str:
     """Сообщение Telegram → одна строка: без HTML и эмодзи в начале; у сводки — заголовок."""
     lines = [
@@ -192,13 +204,15 @@ def events_page(request: Request, session: SessionDep):
 
 
 @app.post("/categories")
-def create_category(session: SessionDep, name: Annotated[str, Form(min_length=1)]):
+def create_category(
+    request: Request, session: SessionDep, name: Annotated[str, Form(min_length=1)]
+):
     name = name.strip()
     exists = session.scalar(select(Category).where(Category.name == name))
     if name and not exists:
         session.add(Category(name=name, position=next_category_position(session)))
         session.commit()
-    return RedirectResponse("/", status_code=303)
+    return home_after_action(request, session)
 
 
 def next_category_position(session: Session) -> int:
@@ -265,12 +279,14 @@ def critical_items_bulk(
 
 
 @app.post("/items/delete-bulk")
-def delete_items_bulk(session: SessionDep, item_ids: Annotated[list[int], Form()]):
+def delete_items_bulk(
+    request: Request, session: SessionDep, item_ids: Annotated[list[int], Form()]
+):
     """Удалить выбранные товары вместе со ссылками, ценами и фото (после подтверждения)."""
     for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
         session.delete(item)
     session.commit()
-    return RedirectResponse("/", status_code=303)
+    return home_after_action(request, session)
 
 
 @app.post("/items/{item_id}/critical")
@@ -312,13 +328,14 @@ def rename_item(session: SessionDep, item_id: int, name: Annotated[str, Form(max
 
 @app.post("/items")
 def create_item(
+    request: Request,
     session: SessionDep,
     name: Annotated[str, Form(min_length=1)],
     category_id: Annotated[int, Form()],
 ):
     session.add(Item(name=name.strip(), category_id=category_id))
     session.commit()
-    return RedirectResponse("/", status_code=303)
+    return home_after_action(request, session)
 
 
 def format_rub(kopecks: int | None) -> str:
@@ -936,7 +953,7 @@ async def import_toml(request: Request, session: SessionDep, file: UploadFile):
 
 
 @app.post("/categories/{category_id}/delete")
-def delete_category(session: SessionDep, category_id: int):
+def delete_category(request: Request, session: SessionDep, category_id: int):
     """Удалить категорию вместе с товарами (их ссылки, цены и фото удаляются каскадом).
 
     Подтверждение с числом товаров спрашивает страница.
@@ -948,7 +965,7 @@ def delete_category(session: SessionDep, category_id: int):
         session.delete(item)
     session.delete(category)
     session.commit()
-    return RedirectResponse("/", status_code=303)
+    return home_after_action(request, session)
 
 
 @app.post("/settings/telegram-test", response_class=HTMLResponse)

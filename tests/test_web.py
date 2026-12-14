@@ -705,3 +705,24 @@ def test_bulk_critical_and_delete(client):
     client.post("/items/delete-bulk", data={"item_ids": ["2", "3"]})
     session.expire_all()
     assert [i.id for i in session.query(Item)] == [1]
+
+
+def test_background_actions_return_page(client):
+    headers = {"X-Return": "page"}
+    response = client.post(
+        "/categories", data={"name": "Фон"}, headers=headers, follow_redirects=False
+    )
+    assert response.status_code == 200 and "<h2>Фон</h2>" in response.text
+    response = client.post(
+        "/items",
+        data={"name": "Фоновый товар", "category_id": 2},
+        headers=headers,
+        follow_redirects=False,
+    )
+    assert response.status_code == 200 and "Фоновый товар" in response.text
+    response = client.post("/categories/2/delete", headers=headers, follow_redirects=False)
+    assert response.status_code == 200 and "<h2>Фон</h2>" not in response.text
+    assert (
+        client.post("/categories", data={"name": "Обычный"}, follow_redirects=False).status_code
+        == 303
+    )
