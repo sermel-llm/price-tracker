@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import rename, thumb, zoom with context %}
+{% from "_macros.html" import rename, thumb, zoom, category_editor with context %}
 {% block content %}
 <div class="page-head grid4">
   <div>
@@ -56,9 +56,10 @@
           {# Свернуть / развернуть — запоминается в базе #}
           <button type="button" class="btn ghost sm icon-only collapse-btn" data-collapse
                   aria-expanded="{{ 'false' if category.collapsed else 'true' }}" title="Свернуть или развернуть">{{ icon("chevron-down") }}</button>
-          <h2>{{ category.name }}</h2><span class="count">{{ items | length }}</span>
+          <h2>{{ category.name }}</h2>
+          <span class="badge count-badge" title="Товаров в категории">{{ items | length }}</span>
           {% if cat_errors %}<span class="badge err when-collapsed" title="Источники с ошибкой">{{ icon("triangle-alert") }}{{ cat_errors }}</span>{% endif %}
-          {{ rename("rename-category-" ~ category.id, "/categories/" ~ category.id ~ "/rename", "Название категории", category.name, 100) }}
+          {{ category_editor(category, category.items | length) }}
           <span class="spacer"></span>
           {# Порядок категорий: выше — важнее #}
           <span class="move-btns">
@@ -71,12 +72,6 @@
                       title="Обновить цены категории">{{ icon("refresh-cw") }}Обновить</button>
             </form>
           {% endif %}
-          {# Удалить можно любую категорию; с товарами — после подтверждения с их числом #}
-          {% set n = category.items | length %}
-          <form method="post" action="/categories/{{ category.id }}/delete" onsubmit="return confirm(this.dataset.confirm)"
-                data-confirm="{{ ('Удалить пустую категорию «' ~ category.name ~ '»?') if not n else ('Удалить категорию «' ~ category.name ~ '» вместе с ' ~ plural(n, 'товаром', 'товарами', 'товарами') ~ ', их ссылками и историей цен? Отменить нельзя.') }}">
-            <button class="btn ghost sm icon-only" title="Удалить категорию" aria-label="Удалить категорию">{{ icon("trash-2") }}</button>
-          </form>
         </div>
         {% if items %}
         <table class="items">

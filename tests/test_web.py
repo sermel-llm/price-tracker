@@ -250,7 +250,7 @@ def test_import_error_rolls_back(client):
 
 def test_delete_empty_category(client):
     client.post("/categories", data={"name": "Пустая"})
-    assert "Удалить пустую категорию «Пустая»?" in client.get("/").text
+    assert "Категория пустая." in client.get("/").text
     page = client.post("/categories/2/delete").text
     assert "<h2>Пустая</h2>" not in page and "<h2>Накопители</h2>" in page
 
@@ -677,7 +677,7 @@ def test_delete_category_with_items(client):
     session.add(Source(item_id=1, url="https://www.kns.ru/x/", domain="kns.ru", enabled=True))
     session.commit()
     page = client.get("/").text
-    assert "вместе с 1 товаром" in page  # подтверждение называет число товаров
+    assert "по всем товарам категории (1 товар)" in page  # окно подтверждения называет число
     client.post("/categories/1/delete")
     session.expire_all()
     assert session.query(Item).count() == 0 and session.query(Source).count() == 0

@@ -426,3 +426,18 @@ button.badge.track-toggle:hover { filter: brightness(1.08); border-color: var(--
 .select-bar[hidden] { display: none; }
 body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .star-toggle:hover, .star-toggle.on { color: var(--warn); }
+/* Заголовок категории: число товаров — бейдж с рамкой */
+.count-badge { height: 20px; padding: 0 7px; font: 600 12px var(--mono); color: var(--muted); }
+.category-popover { width: 320px; }
+/* Опасные действия: красная иконка-кнопка и красная кнопка подтверждения */
+.btn.destructive-ghost { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.btn.destructive-ghost:hover { background: var(--danger-soft); }
+.btn.destructive { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.destructive:hover { opacity: .9; background: var(--danger); }
+/* Окно подтверждения (alert dialog) */
+.alert-dialog { max-width: min(440px, calc(100% - 32px)); }
+.alert-body { padding: 22px 24px 0; }
+.alert-body strong { font-size: 17px; font-weight: 600; }
+.alert-body p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.alert-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 20px 24px 22px; }
+@supports (position-anchor: --a) { .category-popover { position-area: bottom span-right; } }
