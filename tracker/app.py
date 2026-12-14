@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -125,7 +125,7 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
             selectinload(Category.items).selectinload(Item.sources),
             selectinload(Category.items).selectinload(Item.image),
         )
-        .order_by(Category.name)
+        .order_by(func.coalesce(Category.position, 0), Category.id)
     ).all()
     context = {"categories": categories, "crawl_started": crawl == "started"}
     context["crawl_running"] = is_crawl_running()
@@ -195,9 +195,68 @@ def create_category(session: SessionDep, name: Annotated[str, Form(min_length=1)
     name = name.strip()
     exists = session.scalar(select(Category).where(Category.name == name))
     if name and not exists:
-        session.add(Category(name=name))
+        session.add(Category(name=name, position=next_category_position(session)))
         session.commit()
     return RedirectResponse("/", status_code=303)
+
+
+def next_category_position(session: Session) -> int:
+    """Новая категория — в конец списка на главной."""
+    return (session.scalar(select(func.max(Category.position))) or 0) + 1
+
+
+@app.post("/categories/{category_id}/collapse")
+def collapse_category(session: SessionDep, category_id: int, collapsed: Annotated[bool, Form()]):
+    """Свернуть или развернуть категорию на главной (запоминается в базе)."""
+    category = session.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    category.collapsed = collapsed
+    session.commit()
+    return RedirectResponse(f"/#category-{category_id}", status_code=303)
+
+
+@app.post("/categories/{category_id}/move")
+def move_category(
+    session: SessionDep, category_id: int, direction: Annotated[str, Form(pattern="^(up|down)$")]
+):
+    """Поднять или опустить категорию: меняется местами с соседней."""
+    ordered = session.scalars(
+        select(Category).order_by(func.coalesce(Category.position, 0), Category.id)
+    ).all()
+    for position, category in enumerate(ordered, start=1):  # без пропусков и пустых значений
+        category.position = position
+    index = next((i for i, c in enumerate(ordered) if c.id == category_id), None)
+    if index is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    other = index - 1 if direction == "up" else index + 1
+    if 0 <= other < len(ordered):
+        a, b = ordered[index], ordered[other]
+        a.position, b.position = b.position, a.position
+    session.commit()
+    return RedirectResponse(f"/#category-{category_id}", status_code=303)
+
+
+@app.post("/items/track-bulk")
+def track_items_bulk(
+    session: SessionDep,
+    item_ids: Annotated[list[int], Form()],
+    on: Annotated[bool, Form()] = False,
+):
+    """Включить или отключить уведомления Telegram сразу у нескольких товаров."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        item.in_digest = on
+    session.commit()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/items/{item_id}/critical")
+def mark_critical(session: SessionDep, item_id: int, on: Annotated[bool, Form()] = False):
+    """Важный товар: подсветка в списке, напоминания о ручном вводе при ошибках обхода."""
+    item = get_item(session, item_id)
+    item.critical = on
+    session.commit()
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
 @app.post("/categories/{category_id}/rename")

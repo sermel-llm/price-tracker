@@ -77,6 +77,10 @@ class Category(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
+    # Порядок на главной (меньше — выше); задаёт пользователь стрелками ↑/↓
+    position: Mapped[int | None] = mapped_column(Integer)
+    # Свёрнута на главной: видны только заголовок и счётчики
+    collapsed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     items: Mapped[list["Item"]] = relationship(back_populates="category")
 
@@ -94,6 +98,8 @@ class Item(Base):
     threshold_value: Mapped[int | None] = mapped_column(Integer)
     # «Отслеживается»: товар в сводке и в срочных сообщениях Telegram; цены собираются всегда
     in_digest: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Важный товар: строка подсвечена, напоминания о ручном вводе при ошибках обхода
+    critical: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
 

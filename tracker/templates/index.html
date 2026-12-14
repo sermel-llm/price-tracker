@@ -50,11 +50,21 @@
   <div>
     {% for category in categories %}
       {% set items = category.items | rejectattr("archived") | list %}
-      <section class="card panel" id="category-{{ category.id }}">
+      {% set cat_errors = items | selectattr("sources") | map(attribute="sources") | sum(start=[]) | selectattr("last_error") | list | length %}
+      <section class="card panel category{% if category.collapsed %} collapsed{% endif %}" id="category-{{ category.id }}" data-category="{{ category.id }}">
         <div class="panel-head">
+          {# Свернуть / развернуть — запоминается в базе #}
+          <button type="button" class="btn ghost sm icon-only collapse-btn" data-collapse
+                  aria-expanded="{{ 'false' if category.collapsed else 'true' }}" title="Свернуть или развернуть">{{ icon("chevron-down") }}</button>
           <h2>{{ category.name }}</h2><span class="count">{{ items | length }}</span>
+          {% if cat_errors %}<span class="badge err when-collapsed" title="Источники с ошибкой">{{ icon("triangle-alert") }}{{ cat_errors }}</span>{% endif %}
           {{ rename("rename-category-" ~ category.id, "/categories/" ~ category.id ~ "/rename", "Название категории", category.name, 100) }}
           <span class="spacer"></span>
+          {# Порядок категорий: выше — важнее #}
+          <span class="move-btns">
+            <button type="button" class="btn ghost sm icon-only" data-move="up" title="Поднять категорию" aria-label="Поднять категорию" {% if loop.first %}disabled{% endif %}>{{ icon("arrow-up") }}</button>
+            <button type="button" class="btn ghost sm icon-only" data-move="down" title="Опустить категорию" aria-label="Опустить категорию" {% if loop.last %}disabled{% endif %}>{{ icon("arrow-down") }}</button>
+          </span>
           {% if items %}
             <form method="post" action="/categories/{{ category.id }}/crawl">
               <button class="btn ghost sm{% if crawl_spins('category:' ~ category.id) %} spinning{% endif %}" data-crawl-btn="category:{{ category.id }}" {% if crawl_running %}disabled{% endif %}
@@ -70,8 +80,9 @@
         </div>
         {% if items %}
         <table class="items">
-          <colgroup><col class="c-name"><col><col><col class="hide-sm"><col class="hide-sm"><col></colgroup>
+          <colgroup><col class="c-check"><col class="c-name"><col><col><col class="hide-sm"><col class="hide-sm"><col></colgroup>
           <thead><tr>
+            <th class="sel"><input type="checkbox" data-select-all aria-label="Выбрать все товары категории"></th>
             <th>Товар</th><th>Текущая цена</th><th>Динамика</th>
             <th class="hide-sm">Ист. минимум</th><th class="hide-sm">Отслеживание</th><th>Ошибки</th>
           </tr></thead>
@@ -80,19 +91,25 @@
             {% set best = best_price(item) %}
             {% set low = all_time_low(item) %}
             {% set errors = item.sources | selectattr("last_error") | list | length %}
-            <tr>
+            <tr data-item="{{ item.id }}"{% if item.critical %} class="critical"{% endif %}>
+              <td class="sel"><input type="checkbox" data-select value="{{ item.id }}" aria-label="Выбрать «{{ item.name }}»"></td>
               <td><div class="item-cell">
                 {# Миниатюра: с фото — увеличение по клику, без фото — ссылка на карточку #}
                 {% if item.image %}{{ zoom(item) }}
                 {% else %}<a href="/items/{{ item.id }}" tabindex="-1" aria-hidden="true">{{ thumb(item) }}</a>{% endif %}
                 <div><a class="item-name" href="/items/{{ item.id }}">{{ item.name }}</a>
+                {# Важный товар: звёздочка всегда видна у важных, у остальных — при наведении на строку #}
+                <button type="button" class="star-btn{% if item.critical %} on{% endif %}" data-star
+                        title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}" aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button>
                 <div class="sub">{{ item.sources | length }} источников</div></div></div></td>
               <td class="num nowrap">{% if best %}<strong>{{ best.price | rub }}</strong>
                 <div class="sub"><a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a></div>
                 {% else %}<span class="faint">—</span>{% endif %}</td>
               <td class="nowrap">{{ trend(day_change(item)) }}</td>
               <td class="num nowrap hide-sm">{% if low %}{{ low.price | rub }}{% else %}<span class="faint">—</span>{% endif %}</td>
-              <td class="hide-sm">{% if item.in_digest %}<span class="badge ok">{{ icon("bell") }}Да</span>{% else %}<span class="badge">Нет</span>{% endif %}</td>
+              {# Клик по бейджу — включить или отключить уведомления Telegram #}
+              <td class="hide-sm"><button type="button" class="badge track-toggle{% if item.in_digest %} ok{% endif %}" data-track="{{ 'on' if item.in_digest else 'off' }}"
+                  title="{{ 'Уведомления включены — отключить' if item.in_digest else 'Уведомления отключены — включить' }}">{% if item.in_digest %}{{ icon("bell") }}Да{% else %}{{ icon("bell-off") }}Нет{% endif %}</button></td>
               <td class="nowrap">{% if errors %}<a href="/items/{{ item.id }}" class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
             </tr>
           {% endfor %}
@@ -139,4 +156,85 @@
     </section>
   </aside>
 </div>
+{# Панель выбранных товаров: подписки группой #}
+<div class="select-bar" data-select-bar hidden>
+  <span><strong data-select-count>0</strong> выбрано</span>
+  <span class="spacer"></span>
+  <button type="button" class="btn sm" data-bulk="on">{{ icon("bell") }}Включить уведомления</button>
+  <button type="button" class="btn sm" data-bulk="off">{{ icon("bell-off") }}Отключить</button>
+  <button type="button" class="btn ghost sm" data-select-clear>Снять выбор</button>
+</div>
+<script>
+  // Главная: действия без перезагрузки (прокрутка на месте), изменения сразу сохраняются в базе
+  (() => {
+    const post = (url, data) => fetch(url, { method: "POST", body: new URLSearchParams(data), redirect: "manual" });
+    const bar = document.querySelector("[data-select-bar]");
+    const selected = () => [...document.querySelectorAll("[data-select]:checked")].map((c) => c.value);
+    const refreshBar = () => {
+      const n = selected().length;
+      bar.hidden = n === 0;
+      bar.querySelector("[data-select-count]").textContent = n;
+    };
+    document.addEventListener("change", (e) => {
+      if (e.target.matches("[data-select-all]")) {
+        e.target.closest("table").querySelectorAll("[data-select]").forEach((c) => { c.checked = e.target.checked; });
+      }
+      if (e.target.matches("[data-select], [data-select-all]")) refreshBar();
+    });
+    bar.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-select-clear]")) {
+        document.querySelectorAll("[data-select], [data-select-all]").forEach((c) => { c.checked = false; });
+        return refreshBar();
+      }
+      const bulk = e.target.closest("[data-bulk]");
+      if (!bulk) return;
+      const data = selected().map((id) => ["item_ids", id]);
+      if (bulk.dataset.bulk === "on") data.push(["on", "true"]);
+      await post("/items/track-bulk", data);
+      location.reload();
+    });
+    document.addEventListener("click", async (e) => {
+      const section = e.target.closest("[data-category]");
+      const collapse = e.target.closest("[data-collapse]");
+      if (collapse) {
+        const collapsed = section.classList.toggle("collapsed");
+        collapse.setAttribute("aria-expanded", String(!collapsed));
+        return post(`/categories/${section.dataset.category}/collapse`, { collapsed });
+      }
+      const move = e.target.closest("[data-move]");
+      if (move) {
+        const sibling = move.dataset.move === "up" ? section.previousElementSibling : section.nextElementSibling;
+        if (!sibling || !sibling.matches("[data-category]")) return;
+        await post(`/categories/${section.dataset.category}/move`, { direction: move.dataset.move });
+        if (move.dataset.move === "up") sibling.before(section); else sibling.after(section);
+        const all = [...document.querySelectorAll("[data-category]")];
+        all.forEach((s, i) => {
+          s.querySelector('[data-move="up"]').disabled = i === 0;
+          s.querySelector('[data-move="down"]').disabled = i === all.length - 1;
+        });
+        return;
+      }
+      const row = e.target.closest("[data-item]");
+      const star = e.target.closest("[data-star]");
+      if (star) {
+        const on = !star.classList.contains("on");
+        star.classList.toggle("on", on);
+        star.setAttribute("aria-pressed", String(on));
+        star.title = on ? "Важный товар — снять отметку" : "Отметить как важный";
+        star.querySelector("use").setAttribute("href", "/static/icons.svg#" + (on ? "star-filled" : "star"));
+        row.classList.toggle("critical", on);
+        return post(`/items/${row.dataset.item}/critical`, on ? { on: "true" } : {});
+      }
+      const track = e.target.closest("[data-track]");
+      if (track) {
+        const on = track.dataset.track !== "on";
+        await post(`/items/${row.dataset.item}/track`, on ? { on: "true" } : {});
+        track.dataset.track = on ? "on" : "off";
+        track.classList.toggle("ok", on);
+        track.title = on ? "Уведомления включены — отключить" : "Уведомления отключены — включить";
+        track.innerHTML = on ? `{{ icon("bell") }}Да` : `{{ icon("bell-off") }}Нет`;
+      }
+    });
+  })();
+</script>
 {% endblock %}

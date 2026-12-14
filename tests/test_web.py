@@ -628,3 +628,45 @@ def test_manual_price_with_availability(client):
     page = client.get("/items/1").text
     assert 'title="Введено вручную, действует сегодня">Нет в наличии</span>' in page
     assert 'value="out_of_stock" checked' in page  # окно помнит выбранное наличие
+
+
+def test_category_collapse_and_order(client):
+    client.post("/categories", data={"name": "Память"})
+    client.post("/categories", data={"name": "Видеокарты"})  # новые — в конец, не по алфавиту
+    page = client.get("/").text
+    assert (
+        page.index("<h2>Накопители</h2>")
+        < page.index("<h2>Память</h2>")
+        < page.index("<h2>Видеокарты</h2>")
+    )
+    client.post("/categories/3/move", data={"direction": "up"})
+    page = client.get("/").text
+    assert page.index("<h2>Видеокарты</h2>") < page.index("<h2>Память</h2>")
+    client.post("/categories/1/move", data={"direction": "up"})  # уже первая — без изменений
+    page = client.get("/").text
+    assert page.index("<h2>Накопители</h2>") < page.index("<h2>Видеокарты</h2>")
+
+    client.post("/categories/1/collapse", data={"collapsed": "true"})
+    assert 'class="card panel category collapsed" id="category-1"' in client.get("/").text
+    client.post("/categories/1/collapse", data={"collapsed": "false"})
+    assert 'class="card panel category" id="category-1"' in client.get("/").text
+
+
+def test_bulk_tracking_and_critical(client):
+    client.post("/items", data={"name": "RAM", "category_id": 1})
+    client.post("/items/track-bulk", data={"item_ids": ["1", "2"]})  # без on — отключить
+    page = client.get("/").text
+    assert page.count('data-track="off"') == 2
+    client.post("/items/track-bulk", data={"item_ids": ["2"], "on": "true"})
+    page = client.get("/").text
+    assert page.count('data-track="off"') == 1 and page.count('data-track="on"') == 1
+
+    client.post("/items/1/critical", data={"on": "true"})
+    assert '<tr data-item="1" class="critical">' in client.get("/").text
+    client.post("/items/1/critical")
+    assert '<tr data-item="1">' in client.get("/").text
+
+
+def test_toml_keeps_critical_flag(client):
+    client.post("/items/1/critical", data={"on": "true"})
+    assert "critical = true" in client.get("/export.toml").text
