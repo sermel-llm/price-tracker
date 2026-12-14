@@ -92,10 +92,12 @@
                 {# Миниатюра: с фото — увеличение по клику, без фото — ссылка на карточку #}
                 {% if item.image %}{{ zoom(item) }}
                 {% else %}<a href="/items/{{ item.id }}" tabindex="-1" aria-hidden="true">{{ thumb(item) }}</a>{% endif %}
-                <div><a class="item-name" href="/items/{{ item.id }}">{{ item.name }}</a>
-                {# Важный товар: звёздочка всегда видна у важных, у остальных — при наведении на строку #}
-                <button type="button" class="star-btn{% if item.critical %} on{% endif %}" data-star
-                        title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}" aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button>
+                {# Важный товар: звёздочка всегда видна у важных, у остальных — при наведении на строку.
+                   Между ссылкой и кнопкой нет пробела: звёздочка переносится только вместе с последним словом #}
+                {% set head, last = (item.name.rsplit(" ", 1) if " " in item.name else ["", item.name]) %}
+                {# Последнее слово и звёздочка — неразрывно: звёздочка не уходит на строку одна #}
+                <div class="item-title">{% if head %}<a class="item-name" href="/items/{{ item.id }}">{{ head }} </a>{% endif %}<span class="nowrap"><a class="item-name" href="/items/{{ item.id }}"{% if head %} tabindex="-1"{% endif %}>{{ last }}</a><button type="button" class="star-btn{% if item.critical %} on{% endif %}" data-star
+                        title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}" aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button></span>
                 <div class="sub">{{ item.sources | length }} источников</div></div></div></td>
               <td class="num nowrap">{% if best %}<strong>{{ best.price | rub }}</strong>
                 <div class="sub"><a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a></div>
