@@ -312,8 +312,6 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .crawl-progress-text { align-items: flex-start; }
 .crawl-progress-text .count { flex: none; white-space: nowrap; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px;
   font: 600 12px/18px var(--mono); color: var(--fg); }
-.progress { height: 8px; border-radius: 999px; background: var(--subtle); overflow: hidden; }
-.progress > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .4s ease; }
 .title-row { display: flex; align-items: center; gap: 6px; }
 
 /* Картинка товара: миниатюра в списке, крупнее в карточке, лупа при наведении */
@@ -357,7 +355,7 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .btn.pending { opacity: .6; pointer-events: none; }
 .prev-price { display: flex; align-items: center; gap: 6px; margin-top: -8px; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .prev-price strong { color: var(--fg); font-weight: 500; }
-.prev-price .btn { margin-left: auto; }
+.prev-price .btn { margin: -5px 0 -5px auto; }  /* кнопка не раздвигает строку: отступы как у остальных строк окна */
 /* Цена источника и кнопка ✎ / «Добавить вручную» — по центру строки */
 .price-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .crawl-progress-body { flex: 1; min-width: 0; display: grid; gap: 8px; }
@@ -371,7 +369,6 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .crawl-progress[data-state="warn"] .when-warn { display: block; }
 .crawl-progress[data-state="ok"] .when-ok { color: var(--accent); }
 .crawl-progress[data-state="warn"] .when-warn { color: var(--warn); }
-.crawl-progress:is([data-state="ok"], [data-state="warn"]) .progress { display: none; }
 .crawl-progress:is([data-state="ok"], [data-state="warn"]) .crawl-result { display: block; font-size: 13px; font-weight: 500; }
 .crawl-progress[data-state="ok"] .crawl-result { color: var(--accent); }
 .crawl-progress[data-state="warn"] .crawl-result { color: var(--warn); }
@@ -388,3 +385,13 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .btn.claude.busy .when-idle { display: none; }
 .btn.claude.busy .when-busy { display: inline-flex; animation: spin 1s linear infinite; }
 .prev-price.faint, .prev-price.faint .btn { color: var(--faint); }
+/* Пошаговая полоса обхода: ячейка на источник */
+.steps { display: flex; gap: 3px; height: 5px; }
+.steps > span { flex: 1; border-radius: 2px; background: var(--subtle); transition: background .25s; }
+.steps > .ok { background: var(--accent); }
+.steps > .err { background: var(--danger); }
+.steps > .retry { background: var(--warn); }
+.steps.solid { gap: 0; border-radius: 999px; overflow: hidden; background: var(--subtle); }
+.steps.solid > span { flex: none; border-radius: 0; transition: width .4s ease; }
+.crawl-retry { font-size: 12px; color: var(--warn); margin-top: -4px; }
+.crawl-retry:empty { display: none; }

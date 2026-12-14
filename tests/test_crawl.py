@@ -161,6 +161,30 @@ def test_transient_error_retried_once(session):
     assert respx.calls.call_count == 3
 
 
+@respx.mock
+def test_progress_cells_and_retry_timer(session):
+    """Ячейки прогресса: капча → «retry» на время паузы (с таймером) → «ok» после повтора."""
+    import tracker.crawl as crawl_module
+    from tracker.crawl import crawl_all
+
+    html = (FIXTURES / "kns_1.html").read_text(encoding="utf-8")
+    captcha = "<html><body>Подтвердите, что вы не робот. captcha</body></html>"
+    respx.get(KNS).mock(
+        side_effect=[httpx.Response(200, text=captcha), httpx.Response(200, text=html)]
+    )
+    respx.get(NIX).respond(403)
+    seen = []
+
+    def sleep(seconds):  # во время паузы перед повтором плашка видит «retry» и таймер
+        p = crawl_module.progress
+        seen.append((list(p.results), p.retry_at is not None))
+
+    crawl_all(session, sleep=sleep)
+    assert (["retry", "err"], True) in seen
+    assert crawl_module.progress.results == ["ok", "err"]
+    assert crawl_module.progress.retry_at is None
+
+
 def test_stale_price_of_failing_source_is_not_best():
     from tracker.models import Availability, Item, PricePoint, Source, utcnow
     from tracker.pricing import best_price, current_point

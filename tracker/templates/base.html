@@ -40,7 +40,9 @@
       </span>
       <div class="crawl-progress-body">
         <div class="crawl-progress-text"><span class="label">Обновление цен</span><span class="count num"></span></div>
-        <div class="progress" role="progressbar" aria-label="Ход обновления цен"><span></span></div>
+        <div class="crawl-retry"></div>
+        {# Ячейка на источник: зелёная — цена, красная — ошибка, жёлтая — повтор, серая — впереди #}
+        <div class="steps" role="progressbar" aria-label="Ход обновления цен"></div>
         <div class="crawl-result"></div>
       </div>
     </div>
@@ -119,6 +121,20 @@
       catch { busy(false); return; }
       pending = true; tries = 0; tick();
     });
+    // Полоса из ячеек: одна на источник; больше 40 — сплошная линия (ячейки были бы слишком узкими)
+    function steps(st) {
+      const el = box.querySelector(".steps");
+      el.classList.toggle("solid", st.total > 40);
+      if (st.total > 40) {
+        const ok = st.results.filter((r) => r === "ok").length;
+        el.innerHTML = `<span class="ok" style="width:${100 * ok / st.total}%"></span>` +
+          `<span class="err" style="width:${100 * (st.done - ok) / st.total}%"></span>`;
+        return;
+      }
+      el.innerHTML = Array.from({ length: st.total }, (_, i) => `<span class="${st.results[i] || ""}"></span>`).join("");
+    }
+    const plural = (n, one, few, many) =>
+      n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
     // Итог: галочка и зелёное «успешно» (или предупреждение об ошибках) 3 секунды, затем перезагрузка
     function finish(st) {
       const ok = st.total - st.failed;
@@ -126,6 +142,8 @@
       box.dataset.state = st.failed ? "warn" : "ok";
       box.querySelector(".label").textContent = "Обновление цен для " + st.scope;
       box.querySelector(".count").textContent = ok + "/" + st.total;
+      box.querySelector(".crawl-retry").textContent = "";
+      if (st.results) steps(st);
       box.querySelector(".crawl-result").textContent = st.failed
         ? `Цены обновлены для ${ok} из ${st.total} источников, ошибок: ${st.failed}`
         : `Цены успешно обновлены для ${ok} из ${st.total} источников`;
@@ -137,9 +155,15 @@
       catch { return setTimeout(tick, 3000); }
       if (st.running) {
         seen = true; busy(true, st.key); box.hidden = false; box.dataset.state = "running";
-        box.querySelector(".label").textContent = "Обновление цен для " + st.scope + (st.retrying ? " · повторная попытка" : "");
+        box.querySelector(".label").textContent = "Обновление цен для " + st.scope;
         box.querySelector(".count").textContent = st.done + "/" + st.total;
-        box.querySelector(".progress > span").style.width = (st.total ? (100 * st.done) / st.total : 0) + "%";
+        steps(st);
+        const retry = box.querySelector(".crawl-retry");
+        const waiting = st.results.filter((r) => r === "retry").length;
+        retry.textContent = st.retrying && waiting
+          ? `Повторная попытка: ${waiting} ${plural(waiting, "источник", "источника", "источников")}` +
+            (st.retry_in ? ` · через ${Math.floor(st.retry_in / 60)}:${String(st.retry_in % 60).padStart(2, "0")}` : " · идёт")
+          : "";
         return setTimeout(tick, 1000);
       }
       if (seen) return finish(st);
