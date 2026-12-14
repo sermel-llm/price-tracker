@@ -386,7 +386,7 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .btn.claude.busy .when-busy { display: inline-flex; animation: spin 1s linear infinite; }
 .prev-price.faint, .prev-price.faint .btn { color: var(--faint); }
 /* Пошаговая полоса обхода: ячейка на источник */
-.steps { display: flex; gap: 3px; height: 6px; }
+.steps { display: flex; gap: 3px; height: 5px; }
 .steps > span { flex: 1; border-radius: 2px; background: var(--subtle); transition: background .25s; }
 .steps > .ok { background: var(--accent); }
 .steps > .err { background: var(--danger); }
