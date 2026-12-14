@@ -660,9 +660,9 @@ def test_bulk_tracking_and_critical(client):
     assert page.count('data-track="off"') == 1 and page.count('data-track="on"') == 1
 
     client.post("/items/1/critical", data={"on": "true"})
-    assert '<tr data-item="1" class="critical">' in client.get("/").text
+    assert 'class="critical"' in client.get("/").text.split('data-item="1"')[1][:80]
     client.post("/items/1/critical")
-    assert '<tr data-item="1">' in client.get("/").text
+    assert 'class="critical"' not in client.get("/").text.split('data-item="1"')[1][:80]
 
 
 def test_toml_keeps_critical_flag(client):
@@ -682,3 +682,13 @@ def test_delete_category_with_items(client):
     session.expire_all()
     assert session.query(Item).count() == 0 and session.query(Source).count() == 0
     assert "<h2>Накопители</h2>" not in client.get("/").text
+
+
+def test_critical_items_first_alphabetically(client):
+    for name in ("Яблоко", "Банан", "Апельсин"):
+        client.post("/items", data={"name": name, "category_id": 1})
+    client.post("/items/2/critical", data={"on": "true"})  # Яблоко
+    client.post("/items/3/critical", data={"on": "true"})  # Банан
+    page = client.get("/").text
+    order = [page.index(f'data-item="{i}"') for i in (3, 2, 1, 4)]
+    assert order == sorted(order)  # Банан, Яблоко (важные по алфавиту), затем SSD, Апельсин

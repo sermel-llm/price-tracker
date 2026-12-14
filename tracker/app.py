@@ -414,6 +414,16 @@ templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
 templates.env.globals["app_version"] = __version__
 templates.env.globals["crawl_running"] = is_crawl_running
 templates.env.globals["plural"] = messages_plural
+
+
+def item_order(items):
+    """Порядок товаров в категории: важные — сверху по алфавиту, затем остальные по добавлению."""
+    return sorted(
+        items, key=lambda i: (not i.critical, i.name.casefold() if i.critical else "", i.id)
+    )
+
+
+templates.env.filters["item_order"] = item_order
 # Крутится только кнопка, запустившая обход; остальные просто неактивны
 templates.env.globals["crawl_spins"] = lambda key: (
     is_crawl_running() and crawl_module.progress.key == key

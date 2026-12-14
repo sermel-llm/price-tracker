@@ -49,7 +49,7 @@
 <div class="grid-2">
   <div>
     {% for category in categories %}
-      {% set items = category.items | rejectattr("archived") | list %}
+      {% set items = category.items | rejectattr("archived") | item_order %}
       {% set cat_errors = items | selectattr("sources") | map(attribute="sources") | sum(start=[]) | selectattr("last_error") | list | length %}
       <section class="card panel category{% if category.collapsed %} collapsed{% endif %}" id="category-{{ category.id }}" data-category="{{ category.id }}">
         <div class="panel-head">
@@ -86,7 +86,7 @@
             {% set best = best_price(item) %}
             {% set low = all_time_low(item) %}
             {% set errors = item.sources | selectattr("last_error") | list | length %}
-            <tr data-item="{{ item.id }}"{% if item.critical %} class="critical"{% endif %}>
+            <tr data-item="{{ item.id }}" data-name="{{ item.name | lower }}"{% if item.critical %} class="critical"{% endif %}>
               <td class="sel"><input type="checkbox" data-select value="{{ item.id }}" aria-label="Выбрать «{{ item.name }}»"></td>
               <td><div class="item-cell">
                 {# Миниатюра: с фото — увеличение по клику, без фото — ссылка на карточку #}
@@ -220,6 +220,11 @@
         star.title = on ? "Важный товар — снять отметку" : "Отметить как важный";
         star.querySelector("use").setAttribute("href", "/static/icons.svg#" + (on ? "star-filled" : "star"));
         row.classList.toggle("critical", on);
+        // Важные — сверху категории по алфавиту, остальные — в порядке добавления (как на сервере)
+        const tbody = row.parentElement;
+        const key = (r) => [r.classList.contains("critical") ? 0 : 1, r.classList.contains("critical") ? r.dataset.name : "", Number(r.dataset.item)];
+        const cmp = (a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1].localeCompare(y[1], "ru") || x[2] - y[2]; };
+        [...tbody.rows].sort(cmp).forEach((r) => tbody.append(r));
         return post(`/items/${row.dataset.item}/critical`, on ? { on: "true" } : {});
       }
       const track = e.target.closest("[data-track]");
