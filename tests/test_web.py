@@ -692,3 +692,16 @@ def test_critical_items_first_alphabetically(client):
     page = client.get("/").text
     order = [page.index(f'data-item="{i}"') for i in (3, 2, 1, 4)]
     assert order == sorted(order)  # Банан, Яблоко (важные по алфавиту), затем SSD, Апельсин
+
+
+def test_bulk_critical_and_delete(client):
+    from tracker.models import Item
+
+    client.post("/items", data={"name": "RAM", "category_id": 1})
+    client.post("/items", data={"name": "CPU", "category_id": 1})
+    client.post("/items/critical-bulk", data={"item_ids": ["1", "2"], "on": "true"})
+    session = next(app.dependency_overrides[get_session]())
+    assert [i.critical for i in session.query(Item).order_by(Item.id)] == [True, True, False]
+    client.post("/items/delete-bulk", data={"item_ids": ["2", "3"]})
+    session.expire_all()
+    assert [i.id for i in session.query(Item)] == [1]

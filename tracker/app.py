@@ -251,6 +251,28 @@ def track_items_bulk(
     return RedirectResponse("/", status_code=303)
 
 
+@app.post("/items/critical-bulk")
+def critical_items_bulk(
+    session: SessionDep,
+    item_ids: Annotated[list[int], Form()],
+    on: Annotated[bool, Form()] = False,
+):
+    """Отметить выбранные товары важными (или снять отметку)."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        item.critical = on
+    session.commit()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/items/delete-bulk")
+def delete_items_bulk(session: SessionDep, item_ids: Annotated[list[int], Form()]):
+    """Удалить выбранные товары вместе со ссылками, ценами и фото (после подтверждения)."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        session.delete(item)
+    session.commit()
+    return RedirectResponse("/", status_code=303)
+
+
 @app.post("/items/{item_id}/critical")
 def mark_critical(session: SessionDep, item_id: int, on: Annotated[bool, Form()] = False):
     """Важный товар: подсветка в списке, напоминания о ручном вводе при ошибках обхода."""

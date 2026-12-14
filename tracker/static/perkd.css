@@ -420,7 +420,7 @@ button.badge.track-toggle { cursor: pointer; background: transparent; }
 button.badge.track-toggle.ok { background: var(--accent-soft); }
 button.badge.track-toggle:hover { filter: brightness(1.08); border-color: var(--faint); }
 /* Панель выбранных товаров — внизу экрана, как плашка обхода */
-.select-bar { position: fixed; z-index: 31; left: 50%; bottom: 16px; translate: -50% 0; width: min(640px, calc(100% - 32px));
+.select-bar { position: fixed; z-index: 31; left: 50%; bottom: 16px; translate: -50% 0; width: min(760px, calc(100% - 32px)); flex-wrap: wrap;
   display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .18); font-size: 13px; }
 .select-bar[hidden] { display: none; }

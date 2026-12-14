@@ -159,18 +159,35 @@
   <span class="spacer"></span>
   <button type="button" class="btn sm" data-bulk="on">{{ icon("bell") }}Включить уведомления</button>
   <button type="button" class="btn sm" data-bulk="off">{{ icon("bell-off") }}Отключить</button>
+  <button type="button" class="btn sm" data-bulk-star>{{ icon("star") }}<span>В важные</span></button>
+  <button type="button" class="btn sm icon-only destructive-ghost" data-confirm-dialog="bulk-delete"
+          title="Удалить выбранные товары" aria-label="Удалить выбранные товары">{{ icon("trash-2") }}</button>
   <button type="button" class="btn ghost sm" data-select-clear>Снять выбор</button>
 </div>
+{# Удаление выбранных: отправляется после «Да, уверен» в окне подтверждения; список товаров — из флажков #}
+<form method="post" action="/items/delete-bulk" id="bulk-delete" hidden
+      data-confirm-title="" data-confirm-text="Вы точно уверены? Товары будут окончательно удалены вместе со ссылками и историей цен."></form>
 <script>
   // Главная: действия без перезагрузки (прокрутка на месте), изменения сразу сохраняются в базе
   (() => {
     const post = (url, data) => fetch(url, { method: "POST", body: new URLSearchParams(data), redirect: "manual" });
     const bar = document.querySelector("[data-select-bar]");
     const selected = () => [...document.querySelectorAll("[data-select]:checked")].map((c) => c.value);
+    const plural = (n, one, few, many) =>
+      n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+    const deleteForm = document.getElementById("bulk-delete");
     const refreshBar = () => {
-      const n = selected().length;
+      const ids = selected(), n = ids.length;
       bar.hidden = n === 0;
       bar.querySelector("[data-select-count]").textContent = n;
+      // «В важные» или «Убрать из важных», если все выбранные уже важные
+      const allStar = n > 0 && ids.every((id) => document.querySelector(`[data-item="${id}"]`).classList.contains("critical"));
+      const star = bar.querySelector("[data-bulk-star]");
+      star.dataset.on = allStar ? "false" : "true";
+      star.querySelector("span").textContent = allStar ? "Убрать из важных" : "В важные";
+      // Форма удаления: выбранные товары и заголовок окна подтверждения с их числом
+      deleteForm.replaceChildren(...ids.map((id) => Object.assign(document.createElement("input"), { type: "hidden", name: "item_ids", value: id })));
+      deleteForm.dataset.confirmTitle = `Удалить ${n} ${plural(n, "товар", "товара", "товаров")}?`;
     };
     document.addEventListener("change", (e) => {
       if (e.target.matches("[data-select-all]")) {
@@ -182,6 +199,13 @@
       if (e.target.closest("[data-select-clear]")) {
         document.querySelectorAll("[data-select], [data-select-all]").forEach((c) => { c.checked = false; });
         return refreshBar();
+      }
+      const star = e.target.closest("[data-bulk-star]");
+      if (star) {
+        const data = selected().map((id) => ["item_ids", id]);
+        if (star.dataset.on === "true") data.push(["on", "true"]);
+        await post("/items/critical-bulk", data);
+        return location.reload();
       }
       const bulk = e.target.closest("[data-bulk]");
       if (!bulk) return;
