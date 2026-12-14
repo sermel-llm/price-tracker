@@ -60,7 +60,14 @@
   <div>
     <div class="crumbs"><a href="/">price-tracker</a> / {{ item.category.name }}</div>
     <div class="title-row"><h1>{{ item.name }}</h1>
-      {{ rename("rename-item", "/items/" ~ item.id ~ "/rename", "Название товара", item.name, 200) }}</div>
+      {{ rename("rename-item", "/items/" ~ item.id ~ "/rename", "Название товара", item.name, 200) }}
+      {# Важный товар: подсветка в списке и напоминания о ручном вводе при ошибках обхода #}
+      <form method="post" action="/items/{{ item.id }}/critical">
+        {% if not item.critical %}<input type="hidden" name="on" value="true">{% endif %}
+        <button class="btn ghost sm icon-only star-toggle{% if item.critical %} on{% endif %}"
+                title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}"
+                aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button>
+      </form></div>
   </div>
   <span class="spacer"></span>
   <form method="post" action="/items/{{ item.id }}/crawl">

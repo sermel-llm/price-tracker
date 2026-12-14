@@ -50,6 +50,14 @@
   </main>
   {# Окно с крупным фото товара (как shadcn Dialog): фон затемнён и размыт;
      закрывается крестиком, кликом вне окна или Esc #}
+  {# Подтверждение опасного действия (как alert-dialog в Basecoat): кнопка с data-confirm-dialog="<id формы>" #}
+  <dialog class="dialog alert-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="alert-body"><strong id="confirm-dialog-title"></strong><p></p></div>
+    <div class="alert-actions">
+      <button type="button" class="btn" data-close>Отмена</button>
+      <button type="button" class="btn destructive" data-confirm>Да, уверен</button>
+    </div>
+  </dialog>
   <dialog class="dialog image-dialog" id="image-dialog" aria-labelledby="image-dialog-title">
     <div class="dialog-head"><strong id="image-dialog-title"></strong>
       <button type="button" class="btn ghost sm icon-only" data-close title="Закрыть" aria-label="Закрыть">{{ icon("x") }}</button></div>
@@ -87,6 +95,27 @@
       actions.replaceChildren(...(tpl ? [tpl.content.cloneNode(true)] : []));
       actions.hidden = !tpl;
       dialog.showModal();
+    });
+    const confirmDialog = document.getElementById("confirm-dialog");
+    let confirmForm = null;
+    document.addEventListener("click", (e) => {
+      const trigger = e.target.closest("[data-confirm-dialog]");
+      if (!trigger) return;
+      confirmForm = document.getElementById(trigger.dataset.confirmDialog);
+      confirmDialog.querySelector("strong").textContent = confirmForm.dataset.confirmTitle;
+      confirmDialog.querySelector("p").textContent = confirmForm.dataset.confirmText;
+      trigger.closest("[popover]")?.hidePopover();
+      confirmDialog.showModal();
+      confirmDialog.querySelector("[data-close]").focus();  // по умолчанию — безопасная «Отмена»
+    });
+    confirmDialog.addEventListener("click", (e) => {
+      if (e.target.closest("[data-confirm]")) {
+        confirmDialog.close();
+        // Страница может выполнить действие сама (без перезагрузки, с анимацией) — иначе обычная отправка
+        const handled = !confirmForm.dispatchEvent(new CustomEvent("confirmed", { cancelable: true, bubbles: true }));
+        return handled || confirmForm.submit();
+      }
+      if (e.target === confirmDialog || e.target.closest("[data-close]")) confirmDialog.close();
     });
     // Клик по затемнённому фону (сам <dialog> за пределами содержимого) или по крестику — закрыть
     dialog.addEventListener("click", (e) => {

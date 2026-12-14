@@ -248,13 +248,11 @@ def test_import_error_rolls_back(client):
     assert "Импортная" not in client.get("/").text  # первый товар тоже не сохранился
 
 
-def test_delete_empty_category_only(client):
+def test_delete_empty_category(client):
     client.post("/categories", data={"name": "Пустая"})
-    page = client.get("/").text
-    assert page.count("Удалить категорию") == 1  # у «Накопителей» есть товар — кнопки нет
-    assert client.post("/categories/1/delete").status_code == 400
+    assert "Категория пустая." in client.get("/").text
     page = client.post("/categories/2/delete").text
-    assert "Пустая" not in page
+    assert "<h2>Пустая</h2>" not in page and "<h2>Накопители</h2>" in page
 
 
 @respx.mock
@@ -628,3 +626,103 @@ def test_manual_price_with_availability(client):
     page = client.get("/items/1").text
     assert 'title="Введено вручную, действует сегодня">Нет в наличии</span>' in page
     assert 'value="out_of_stock" checked' in page  # окно помнит выбранное наличие
+
+
+def test_category_collapse_and_order(client):
+    client.post("/categories", data={"name": "Память"})
+    client.post("/categories", data={"name": "Видеокарты"})  # новые — в конец, не по алфавиту
+    page = client.get("/").text
+    assert (
+        page.index("<h2>Накопители</h2>")
+        < page.index("<h2>Память</h2>")
+        < page.index("<h2>Видеокарты</h2>")
+    )
+    client.post("/categories/3/move", data={"direction": "up"})
+    page = client.get("/").text
+    assert page.index("<h2>Видеокарты</h2>") < page.index("<h2>Память</h2>")
+    client.post("/categories/1/move", data={"direction": "up"})  # уже первая — без изменений
+    page = client.get("/").text
+    assert page.index("<h2>Накопители</h2>") < page.index("<h2>Видеокарты</h2>")
+
+    client.post("/categories/1/collapse", data={"collapsed": "true"})
+    assert 'class="card panel category collapsed" id="category-1"' in client.get("/").text
+    client.post("/categories/1/collapse", data={"collapsed": "false"})
+    assert 'class="card panel category" id="category-1"' in client.get("/").text
+
+
+def test_bulk_tracking_and_critical(client):
+    client.post("/items", data={"name": "RAM", "category_id": 1})
+    client.post("/items/track-bulk", data={"item_ids": ["1", "2"]})  # без on — отключить
+    page = client.get("/").text
+    assert page.count('data-track="off"') == 2
+    client.post("/items/track-bulk", data={"item_ids": ["2"], "on": "true"})
+    page = client.get("/").text
+    assert page.count('data-track="off"') == 1 and page.count('data-track="on"') == 1
+
+    client.post("/items/1/critical", data={"on": "true"})
+    assert 'class="critical"' in client.get("/").text.split('data-item="1"')[1][:80]
+    client.post("/items/1/critical")
+    assert 'class="critical"' not in client.get("/").text.split('data-item="1"')[1][:80]
+
+
+def test_toml_keeps_critical_flag(client):
+    client.post("/items/1/critical", data={"on": "true"})
+    assert "critical = true" in client.get("/export.toml").text
+
+
+def test_delete_category_with_items(client):
+    from tracker.models import Item, Source
+
+    session = next(app.dependency_overrides[get_session]())
+    session.add(Source(item_id=1, url="https://www.kns.ru/x/", domain="kns.ru", enabled=True))
+    session.commit()
+    page = client.get("/").text
+    assert "по всем товарам категории (1 товар)" in page  # окно подтверждения называет число
+    client.post("/categories/1/delete")
+    session.expire_all()
+    assert session.query(Item).count() == 0 and session.query(Source).count() == 0
+    assert "<h2>Накопители</h2>" not in client.get("/").text
+
+
+def test_critical_items_first_alphabetically(client):
+    for name in ("Яблоко", "Банан", "Апельсин"):
+        client.post("/items", data={"name": name, "category_id": 1})
+    client.post("/items/2/critical", data={"on": "true"})  # Яблоко
+    client.post("/items/3/critical", data={"on": "true"})  # Банан
+    page = client.get("/").text
+    order = [page.index(f'data-item="{i}"') for i in (3, 2, 1, 4)]
+    assert order == sorted(order)  # Банан, Яблоко (важные по алфавиту), затем SSD, Апельсин
+
+
+def test_bulk_critical_and_delete(client):
+    from tracker.models import Item
+
+    client.post("/items", data={"name": "RAM", "category_id": 1})
+    client.post("/items", data={"name": "CPU", "category_id": 1})
+    client.post("/items/critical-bulk", data={"item_ids": ["1", "2"], "on": "true"})
+    session = next(app.dependency_overrides[get_session]())
+    assert [i.critical for i in session.query(Item).order_by(Item.id)] == [True, True, False]
+    client.post("/items/delete-bulk", data={"item_ids": ["2", "3"]})
+    session.expire_all()
+    assert [i.id for i in session.query(Item)] == [1]
+
+
+def test_background_actions_return_page(client):
+    headers = {"X-Return": "page"}
+    response = client.post(
+        "/categories", data={"name": "Фон"}, headers=headers, follow_redirects=False
+    )
+    assert response.status_code == 200 and "<h2>Фон</h2>" in response.text
+    response = client.post(
+        "/items",
+        data={"name": "Фоновый товар", "category_id": 2},
+        headers=headers,
+        follow_redirects=False,
+    )
+    assert response.status_code == 200 and "Фоновый товар" in response.text
+    response = client.post("/categories/2/delete", headers=headers, follow_redirects=False)
+    assert response.status_code == 200 and "<h2>Фон</h2>" not in response.text
+    assert (
+        client.post("/categories", data={"name": "Обычный"}, follow_redirects=False).status_code
+        == 303
+    )

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import rename, thumb, zoom with context %}
+{% from "_macros.html" import rename, thumb, zoom, category_editor with context %}
 {% block content %}
 <div class="page-head grid4">
   <div>
@@ -48,30 +48,38 @@
 
 <div class="grid-2">
   <div>
+    {# Список категорий — его страница подменяет свежим с сервера после добавления и удаления #}
+    <div class="category-list" data-categories>
     {% for category in categories %}
-      {% set items = category.items | rejectattr("archived") | list %}
-      <section class="card panel" id="category-{{ category.id }}">
+      {% set items = category.items | rejectattr("archived") | item_order %}
+      {% set cat_errors = items | selectattr("sources") | map(attribute="sources") | sum(start=[]) | selectattr("last_error") | list | length %}
+      <section class="card panel category{% if category.collapsed %} collapsed{% endif %}" id="category-{{ category.id }}" data-category="{{ category.id }}">
         <div class="panel-head">
-          <h2>{{ category.name }}</h2><span class="count">{{ items | length }}</span>
-          {{ rename("rename-category-" ~ category.id, "/categories/" ~ category.id ~ "/rename", "Название категории", category.name, 100) }}
+          {# Свернуть / развернуть — запоминается в базе #}
+          <button type="button" class="btn ghost sm icon-only collapse-btn" data-collapse
+                  aria-expanded="{{ 'false' if category.collapsed else 'true' }}" title="Свернуть или развернуть">{{ icon("chevron-down") }}</button>
+          <h2>{{ category.name }}</h2>
+          <span class="badge count-badge" title="Товаров в категории">{{ items | length }}</span>
+          {% if cat_errors %}<span class="badge err when-collapsed" title="Источники с ошибкой">{{ icon("triangle-alert") }}{{ cat_errors }}</span>{% endif %}
+          {{ category_editor(category, category.items | length) }}
           <span class="spacer"></span>
+          {# Порядок категорий: выше — важнее #}
+          <span class="move-btns">
+            <button type="button" class="btn ghost sm icon-only" data-move="up" title="Поднять категорию" aria-label="Поднять категорию" {% if loop.first %}disabled{% endif %}>{{ icon("arrow-up") }}</button>
+            <button type="button" class="btn ghost sm icon-only" data-move="down" title="Опустить категорию" aria-label="Опустить категорию" {% if loop.last %}disabled{% endif %}>{{ icon("arrow-down") }}</button>
+          </span>
           {% if items %}
             <form method="post" action="/categories/{{ category.id }}/crawl">
               <button class="btn ghost sm{% if crawl_spins('category:' ~ category.id) %} spinning{% endif %}" data-crawl-btn="category:{{ category.id }}" {% if crawl_running %}disabled{% endif %}
                       title="Обновить цены категории">{{ icon("refresh-cw") }}Обновить</button>
             </form>
           {% endif %}
-          {% if not category.items %}
-            <form method="post" action="/categories/{{ category.id }}/delete"
-                  onsubmit="return confirm('Удалить пустую категорию «{{ category.name }}»?')">
-              <button class="btn ghost sm">{{ icon("trash-2") }}Удалить категорию</button>
-            </form>
-          {% endif %}
         </div>
         {% if items %}
         <table class="items">
-          <colgroup><col class="c-name"><col><col><col class="hide-sm"><col class="hide-sm"><col></colgroup>
+          <colgroup><col class="c-check"><col class="c-name"><col><col><col class="hide-sm"><col class="hide-sm"><col></colgroup>
           <thead><tr>
+            <th class="sel"><input type="checkbox" data-select-all aria-label="Выбрать все товары категории"></th>
             <th>Товар</th><th>Текущая цена</th><th>Динамика</th>
             <th class="hide-sm">Ист. минимум</th><th class="hide-sm">Отслеживание</th><th>Ошибки</th>
           </tr></thead>
@@ -80,19 +88,27 @@
             {% set best = best_price(item) %}
             {% set low = all_time_low(item) %}
             {% set errors = item.sources | selectattr("last_error") | list | length %}
-            <tr>
+            <tr data-item="{{ item.id }}" data-name="{{ item.name | lower }}"{% if item.critical %} class="critical"{% endif %}>
+              <td class="sel"><input type="checkbox" data-select value="{{ item.id }}" aria-label="Выбрать «{{ item.name }}»"></td>
               <td><div class="item-cell">
                 {# Миниатюра: с фото — увеличение по клику, без фото — ссылка на карточку #}
                 {% if item.image %}{{ zoom(item) }}
                 {% else %}<a href="/items/{{ item.id }}" tabindex="-1" aria-hidden="true">{{ thumb(item) }}</a>{% endif %}
-                <div><a class="item-name" href="/items/{{ item.id }}">{{ item.name }}</a>
+                {# Важный товар: звёздочка всегда видна у важных, у остальных — при наведении на строку.
+                   Между ссылкой и кнопкой нет пробела: звёздочка переносится только вместе с последним словом #}
+                {% set head, last = (item.name.rsplit(" ", 1) if " " in item.name else ["", item.name]) %}
+                {# Последнее слово и звёздочка — неразрывно: звёздочка не уходит на строку одна #}
+                <div class="item-title">{% if head %}<a class="item-name" href="/items/{{ item.id }}">{{ head }} </a>{% endif %}<span class="nowrap"><a class="item-name" href="/items/{{ item.id }}"{% if head %} tabindex="-1"{% endif %}>{{ last }}</a><button type="button" class="star-btn{% if item.critical %} on{% endif %}" data-star
+                        title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}" aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button></span>
                 <div class="sub">{{ item.sources | length }} источников</div></div></div></td>
               <td class="num nowrap">{% if best %}<strong>{{ best.price | rub }}</strong>
                 <div class="sub"><a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a></div>
                 {% else %}<span class="faint">—</span>{% endif %}</td>
               <td class="nowrap">{{ trend(day_change(item)) }}</td>
               <td class="num nowrap hide-sm">{% if low %}{{ low.price | rub }}{% else %}<span class="faint">—</span>{% endif %}</td>
-              <td class="hide-sm">{% if item.in_digest %}<span class="badge ok">{{ icon("bell") }}Да</span>{% else %}<span class="badge">Нет</span>{% endif %}</td>
+              {# Клик по бейджу — включить или отключить уведомления Telegram #}
+              <td class="hide-sm"><button type="button" class="badge track-toggle{% if item.in_digest %} ok{% endif %}" data-track="{{ 'on' if item.in_digest else 'off' }}"
+                  title="{{ 'Уведомления включены — отключить' if item.in_digest else 'Уведомления отключены — включить' }}">{% if item.in_digest %}{{ icon("bell") }}Да{% else %}{{ icon("bell-off") }}Нет{% endif %}</button></td>
               <td class="nowrap">{% if errors %}<a href="/items/{{ item.id }}" class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
             </tr>
           {% endfor %}
@@ -101,7 +117,7 @@
         {% else %}
           <div class="empty">В категории пока нет товаров.</div>
         {% endif %}
-        <form method="post" action="/items" class="panel-foot row">
+        <form method="post" action="/items" class="panel-foot row" data-add-item>
           <input type="hidden" name="category_id" value="{{ category.id }}">
           <input name="name" placeholder="Название нового товара" required style="flex:1;min-width:200px">
           <button class="btn">{{ icon("plus") }}Добавить товар</button>
@@ -110,8 +126,9 @@
     {% else %}
       <section class="card panel"><div class="empty">Пока нет ни одной категории — создайте первую ниже.</div></section>
     {% endfor %}
+    </div>
 
-    <form method="post" action="/categories" class="row">
+    <form method="post" action="/categories" class="row" data-add-category>
       <input name="name" placeholder="Новая категория, например «Накопители»" required style="width:320px">
       <button class="btn">{{ icon("plus") }}Добавить категорию</button>
     </form>
@@ -139,4 +156,199 @@
     </section>
   </aside>
 </div>
+{# Панель выбранных товаров: подписки группой #}
+<div class="select-bar" data-select-bar hidden>
+  <span><strong data-select-count>0</strong> выбрано</span>
+  <button type="button" class="btn ghost sm" data-select-clear>Снять выбор</button>
+  <span class="spacer"></span>
+  <button type="button" class="btn sm" data-bulk="on">{{ icon("bell") }}Включить уведомления</button>
+  <button type="button" class="btn sm" data-bulk="off">{{ icon("bell-off") }}Отключить</button>
+  <button type="button" class="btn sm" data-bulk-star>{{ icon("star") }}<span>В важные</span></button>
+  <button type="button" class="btn sm icon-only destructive-ghost" data-confirm-dialog="bulk-delete"
+          title="Удалить выбранные товары" aria-label="Удалить выбранные товары">{{ icon("trash-2") }}</button>
+</div>
+{# Удаление выбранных: отправляется после «Да, уверен» в окне подтверждения; список товаров — из флажков #}
+<form method="post" action="/items/delete-bulk" id="bulk-delete" hidden
+      data-confirm-title="" data-confirm-text="Вы точно уверены? Товары будут окончательно удалены вместе со ссылками и историей цен."></form>
+<script>
+  // Главная: действия без перезагрузки (прокрутка на месте), изменения сразу сохраняются в базе
+  (() => {
+    const post = (url, data) => fetch(url, { method: "POST", body: new URLSearchParams(data), redirect: "manual" });
+    const bar = document.querySelector("[data-select-bar]");
+    const selected = () => [...document.querySelectorAll("[data-select]:checked")].map((c) => c.value);
+    const plural = (n, one, few, many) =>
+      n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many;
+    const deleteForm = document.getElementById("bulk-delete");
+    const refreshBar = () => {
+      const ids = selected(), n = ids.length;
+      bar.hidden = n === 0;
+      bar.querySelector("[data-select-count]").textContent = n;
+      // «В важные» или «Убрать из важных», если все выбранные уже важные
+      const allStar = n > 0 && ids.every((id) => document.querySelector(`[data-item="${id}"]`).classList.contains("critical"));
+      const star = bar.querySelector("[data-bulk-star]");
+      star.dataset.on = allStar ? "false" : "true";
+      star.querySelector("span").textContent = allStar ? "Убрать из важных" : "В важные";
+      // Форма удаления: выбранные товары и заголовок окна подтверждения с их числом
+      deleteForm.replaceChildren(...ids.map((id) => Object.assign(document.createElement("input"), { type: "hidden", name: "item_ids", value: id })));
+      deleteForm.dataset.confirmTitle = `Удалить ${n} ${plural(n, "товар", "товара", "товаров")}?`;
+    };
+    document.addEventListener("change", (e) => {
+      if (e.target.matches("[data-select-all]")) {
+        e.target.closest("table").querySelectorAll("[data-select]").forEach((c) => { c.checked = e.target.checked; });
+      }
+      if (e.target.matches("[data-select], [data-select-all]")) refreshBar();
+    });
+    bar.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-select-clear]")) {
+        document.querySelectorAll("[data-select], [data-select-all]").forEach((c) => { c.checked = false; });
+        return refreshBar();
+      }
+      const star = e.target.closest("[data-bulk-star]");
+      if (star) {
+        const data = selected().map((id) => ["item_ids", id]);
+        if (star.dataset.on === "true") data.push(["on", "true"]);
+        await post("/items/critical-bulk", data);
+        return location.reload();
+      }
+      const bulk = e.target.closest("[data-bulk]");
+      if (!bulk) return;
+      const data = selected().map((id) => ["item_ids", id]);
+      if (bulk.dataset.bulk === "on") data.push(["on", "true"]);
+      await post("/items/track-bulk", data);
+      location.reload();
+    });
+    const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ease = "cubic-bezier(.2, .8, .2, 1)";
+    // Свежие категории и счётчики с сервера без перезагрузки. Всё, что осталось на странице,
+    // плавно переезжает со старых мест на новые (FLIP); возвращает новые строки и категории
+    // Действие в фоне: сервер сразу отвечает свежей главной (один запрос вместо двух)
+    const act = async (url, data) =>
+      (await fetch(url, { method: "POST", body: new URLSearchParams(data), headers: { "X-Return": "page" } })).text();
+    async function refresh(html) {
+      const key = (el) => (el.dataset.item ? "i" + el.dataset.item : "c" + el.dataset.category);
+      const before = new Map([...document.querySelectorAll("[data-item], [data-category]")].map((el) => [key(el), el.getBoundingClientRect().top]));
+      html ??= await (await fetch("/", { cache: "no-store" })).text();
+      const fresh = new DOMParser().parseFromString(html, "text/html");
+      document.querySelector(".stats").replaceWith(fresh.querySelector(".stats"));
+      const list = document.querySelector("[data-categories]");
+      list.replaceWith(fresh.querySelector("[data-categories]"));
+      const added = [];
+      for (const el of document.querySelectorAll("[data-item], [data-category]")) {
+        const top = before.get(key(el));
+        if (top === undefined) { added.push(el); continue; }
+        const dy = top - el.getBoundingClientRect().top;
+        if (dy && !reduced()) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 320, easing: ease });
+      }
+      refreshBar();
+      return added;
+    }
+    // Новое «вылетает» из поля добавления на своё место и коротко подсвечивается
+    function flyIn(el, from) {
+      if (!el || reduced()) return;
+      const dy = from.top - el.getBoundingClientRect().top;
+      el.animate([{ transform: `translateY(${dy}px)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 380, easing: ease });
+      el.animate([{ background: "var(--accent-soft)" }, { background: "transparent" }], { duration: 1400, delay: 300, easing: "ease-out" });
+    }
+    // Удаляемое «смахивается» вниз и исчезает
+    function swipeOut(elements) {
+      if (reduced()) return Promise.resolve();
+      return Promise.all(elements.map((el) => el.animate(
+        [{ transform: "none", opacity: 1 }, { transform: "translateY(24px)", opacity: 0 }],
+        { duration: 260, easing: "ease-in", fill: "forwards" }).finished));
+    }
+    // Добавление товара или категории без перезагрузки
+    document.addEventListener("submit", async (e) => {
+      const form = e.target.closest("[data-add-item], [data-add-category]");
+      if (!form) return;
+      e.preventDefault();
+      const input = form.querySelector("input[name=name]");
+      if (!input.value.trim()) return;
+      const from = input.getBoundingClientRect();
+      const isItem = form.matches("[data-add-item]");
+      const sectionId = isItem && form.closest("[data-category]").id;
+      const button = form.querySelector("button");
+      button.disabled = true;
+      const added = await refresh(await act(form.getAttribute("action"), new FormData(form)));
+      if (isItem) {
+        flyIn(added.find((el) => el.dataset.item), from);
+        document.getElementById(sectionId)?.querySelector("[data-add-item] input[name=name]")?.focus();
+      } else {
+        // Форма новой категории остаётся на странице: очистить поле и вернуть кнопку
+        input.value = "";
+        button.disabled = false;
+        input.focus();
+        flyIn(added.find((el) => el.dataset.category), from);
+      }
+    });
+    // Удаление категории или выбранных товаров — после «Да, уверен» в окне подтверждения
+    document.addEventListener("confirmed", async (e) => {
+      const form = e.target;
+      let gone;
+      if (form.id === "bulk-delete") gone = selected().map((id) => document.querySelector(`[data-item="${id}"]`));
+      else if (form.action.match(/\/categories\/\d+\/delete$/)) gone = [form.closest("[data-category]")];
+      else return;
+      e.preventDefault();
+      // Запрос — одновременно с анимацией: к концу «смахивания» ответ обычно уже пришёл
+      const [html] = await Promise.all([act(form.getAttribute("action"), new FormData(form)), swipeOut(gone.filter(Boolean))]);
+      await refresh(html);
+    });
+    document.addEventListener("click", async (e) => {
+      const section = e.target.closest("[data-category]");
+      const collapse = e.target.closest("[data-collapse]");
+      if (collapse) {
+        const collapsed = section.classList.toggle("collapsed");
+        collapse.setAttribute("aria-expanded", String(!collapsed));
+        return post(`/categories/${section.dataset.category}/collapse`, { collapsed });
+      }
+      const move = e.target.closest("[data-move]");
+      if (move) {
+        const sibling = move.dataset.move === "up" ? section.previousElementSibling : section.nextElementSibling;
+        if (!sibling || !sibling.matches("[data-category]")) return;
+        await post(`/categories/${section.dataset.category}/move`, { direction: move.dataset.move });
+        if (move.dataset.move === "up") sibling.before(section); else sibling.after(section);
+        const all = [...document.querySelectorAll("[data-category]")];
+        all.forEach((s, i) => {
+          s.querySelector('[data-move="up"]').disabled = i === 0;
+          s.querySelector('[data-move="down"]').disabled = i === all.length - 1;
+        });
+        return;
+      }
+      const row = e.target.closest("[data-item]");
+      const star = e.target.closest("[data-star]");
+      if (star) {
+        const on = !star.classList.contains("on");
+        star.classList.toggle("on", on);
+        star.setAttribute("aria-pressed", String(on));
+        star.title = on ? "Важный товар — снять отметку" : "Отметить как важный";
+        star.querySelector("use").setAttribute("href", "/static/icons.svg#" + (on ? "star-filled" : "star"));
+        row.classList.toggle("critical", on);
+        // Важные — сверху категории по алфавиту, остальные — в порядке добавления (как на сервере)
+        const tbody = row.parentElement;
+        const key = (r) => [r.classList.contains("critical") ? 0 : 1, r.classList.contains("critical") ? r.dataset.name : "", Number(r.dataset.item)];
+        const cmp = (a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1].localeCompare(y[1], "ru") || x[2] - y[2]; };
+        // Анимация перестановки (FLIP): запомнить места строк → переставить → плавно перевести со старых мест
+        const before = new Map([...tbody.rows].map((r) => [r, r.getBoundingClientRect().top]));
+        [...tbody.rows].sort(cmp).forEach((r) => tbody.append(r));
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          for (const r of tbody.rows) {
+            const dy = before.get(r) - r.getBoundingClientRect().top;
+            if (!dy) continue;
+            r.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }],
+                      { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" });
+          }
+        }
+        return post(`/items/${row.dataset.item}/critical`, on ? { on: "true" } : {});
+      }
+      const track = e.target.closest("[data-track]");
+      if (track) {
+        const on = track.dataset.track !== "on";
+        await post(`/items/${row.dataset.item}/track`, on ? { on: "true" } : {});
+        track.dataset.track = on ? "on" : "off";
+        track.classList.toggle("ok", on);
+        track.title = on ? "Уведомления включены — отключить" : "Уведомления отключены — включить";
+        track.innerHTML = on ? `{{ icon("bell") }}Да` : `{{ icon("bell-off") }}Нет`;
+      }
+    });
+  })();
+</script>
 {% endblock %}

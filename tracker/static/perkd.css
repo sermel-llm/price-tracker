@@ -395,3 +395,56 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .steps.solid > span { flex: none; border-radius: 0; transition: width .4s ease; }
 .crawl-retry { font-size: 12px; color: var(--warn); margin-top: -4px; }
 .crawl-retry:empty { display: none; }
+/* Главная: свёрнутая категория — только заголовок и счётчики */
+.category .collapse-btn .icon { transition: rotate .15s; }
+.category.collapsed .collapse-btn .icon { rotate: -90deg; }
+.category.collapsed > :not(.panel-head) { display: none; }
+.category.collapsed .panel-head { border-bottom: 0; }
+.category:not(.collapsed) .when-collapsed { display: none; }
+.move-btns { display: inline-flex; gap: 2px; }
+.move-btns .btn[disabled] { opacity: .3; }
+/* Флажки выбора товаров */
+table.items col.c-check { width: 40px; }
+table.items .sel { width: 40px; padding-right: 0; }
+table.items input[type="checkbox"] { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: var(--primary); cursor: pointer; }
+/* Важный товар: мягкая жёлтая заливка строки и звёздочка */
+table.items tr.critical > td { background: color-mix(in srgb, var(--warn-soft) 55%, transparent); }
+.star-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; background: none;
+  color: var(--faint); cursor: pointer; vertical-align: middle; position: relative; top: -1px; opacity: 0; border-radius: 4px; }
+.star-btn .icon { width: 14px; height: 14px; }
+tr:hover .star-btn, .star-btn:focus-visible { opacity: 1; }
+.star-btn:hover { color: var(--warn); }
+.star-btn.on { opacity: 1; color: var(--warn); }
+/* Бейдж подписки — кнопка-переключатель */
+button.badge.track-toggle { cursor: pointer; background: transparent; }
+button.badge.track-toggle.ok { background: var(--accent-soft); }
+button.badge.track-toggle:hover { filter: brightness(1.08); border-color: var(--faint); }
+/* Панель выбранных товаров — внизу экрана, как плашка обхода */
+.select-bar { position: fixed; z-index: 31; left: 50%; bottom: 16px; translate: -50% 0; width: min(760px, calc(100% - 32px)); flex-wrap: wrap;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .18); font-size: 13px; }
+.select-bar[hidden] { display: none; }
+body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
+.star-toggle:hover, .star-toggle.on { color: var(--warn); }
+/* Заголовок категории: число товаров — бейдж с рамкой */
+.count-badge { height: 28px; min-width: 28px; justify-content: center; padding: 0 8px; font: 600 12px var(--mono); color: var(--muted); }
+/* Стрелка сворачивания — на одной вертикали с флажками выбора товаров (центр 24 px от края) */
+.category .collapse-btn { margin-left: -6px; }
+.category-popover { width: 320px; }
+/* Опасные действия: красная иконка-кнопка и красная кнопка подтверждения */
+.btn.destructive-ghost { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.btn.destructive-ghost:hover { background: var(--danger-soft); }
+.btn.destructive { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.destructive:hover { opacity: .9; background: var(--danger); }
+/* Окно подтверждения (alert dialog) */
+.alert-dialog { max-width: min(440px, calc(100% - 32px)); }
+.alert-body { padding: 22px 24px 0; }
+.alert-body strong { font-size: 17px; font-weight: 600; }
+.alert-body p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.alert-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 20px 24px 22px; }
+@supports (position-anchor: --a) { .category-popover { position-area: bottom span-right; } }
+.popover .field-label { margin: -10px 0 -8px; font-size: 13px; color: var(--muted); }
+/* Название товара из двух ссылок (последнее слово — вместе со звёздочкой): подчёркиваются вместе */
+.item-title:has(.item-name:hover) .item-name { text-decoration: underline; }
+/* Оптическая поправка: у звезды «вес» ниже середины — в кнопках поднимаем на 1 px */
+.btn .icon:has(use[href$="#star"]), .btn .icon:has(use[href$="#star-filled"]) { translate: 0 -1px; }

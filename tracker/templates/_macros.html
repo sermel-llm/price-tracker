@@ -30,3 +30,30 @@
         data-zoom-title="{{ item.name }}" {% if actions %}data-zoom-actions="{{ actions }}"{% endif %}
         title="Увеличить фото" aria-label="Увеличить фото: {{ item.name }}">{{ thumb(item, cls) }}<span class="zoom-overlay">{{ icon("zoom-in") }}</span></button>
 {%- endmacro %}
+
+
+{# Редактирование категории: кнопка ✎ с рамкой → окно с названием; слева — удаление (через подтверждение) #}
+{% macro category_editor(category, n) -%}
+{% set id = "edit-category-" ~ category.id %}
+<button type="button" class="btn sm icon-only" popovertarget="{{ id }}" style="anchor-name: --{{ id }}"
+        title="Редактировать категорию" aria-label="Редактировать категорию">{{ icon("pencil") }}</button>
+<div popover id="{{ id }}" class="popover category-popover" style="position-anchor: --{{ id }}">
+  <form method="post" action="/categories/{{ category.id }}/rename">
+    <div class="popover-head"><strong>Редактирование категории</strong></div>
+    {# Подпись прижата к полю (6 px), как «Предыдущая цена» к полю цены #}
+    <label class="field-label" for="{{ id }}-name">Изменить название</label>
+    <input id="{{ id }}-name" name="name" value="{{ category.name }}" maxlength="100" required>
+    <div class="popover-actions">
+      {# Удаление: окно подтверждения (alert dialog); форма удаления — ниже, вне этой формы #}
+      <button type="button" class="btn sm icon-only destructive-ghost" data-confirm-dialog="delete-category-{{ category.id }}"
+              title="Удалить категорию" aria-label="Удалить категорию">{{ icon("trash-2") }}</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" popovertarget="{{ id }}" popovertargetaction="hide">Отмена</button>
+      <button class="btn sm primary">Сохранить</button>
+    </div>
+  </form>
+  <form method="post" action="/categories/{{ category.id }}/delete" id="delete-category-{{ category.id }}"
+        data-confirm-title="Удалить категорию «{{ category.name }}»?"
+        data-confirm-text="{{ 'Категория пустая.' if not n else 'Вы точно уверены? Данные по всем товарам категории (' ~ plural(n, 'товар', 'товара', 'товаров') ~ ') будут окончательно удалены вместе со ссылками и историей цен.' }}"></form>
+</div>
+{%- endmacro %}

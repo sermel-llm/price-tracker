@@ -8,6 +8,7 @@
     baseline = 26634
     threshold = "10%"
     in_digest = true
+    critical = true          # необязательно: важный товар
     sources = ["https://www.kns.ru/product/..."]
 
 История цен сюда не входит: она живёт в БД и в ночном бэкапе.
@@ -50,6 +51,8 @@ def export_items(session: Session) -> str:
         if threshold := _format_threshold(item):
             entry["threshold"] = threshold
         entry["in_digest"] = item.in_digest
+        if item.critical:
+            entry["critical"] = True
         entry["sources"] = [s.url for s in sorted(item.sources, key=lambda s: s.id)]
         entries.append(entry)
     return tomli_w.dumps({"item": entries})
@@ -96,6 +99,7 @@ def import_items(session: Session, text: str) -> ImportReport:
 
     report = ImportReport()
     categories = {c.name: c for c in session.scalars(select(Category))}
+    position = max((c.position or 0 for c in categories.values()), default=0)
     known_urls = {
         row.url: row.item_id for row in session.execute(select(Source.url, Source.item_id))
     }
@@ -108,7 +112,8 @@ def import_items(session: Session, text: str) -> ImportReport:
 
         category = categories.get(category_name)
         if category is None:
-            category = categories[category_name] = Category(name=category_name)
+            position += 1  # новые категории — в конец списка на главной
+            category = categories[category_name] = Category(name=category_name, position=position)
             session.add(category)
         same_name = session.scalars(select(Item).where(Item.name == name)).all()
         item = next((i for i in same_name if i.category is category), None)
@@ -129,6 +134,8 @@ def import_items(session: Session, text: str) -> ImportReport:
             item.threshold_type, item.threshold_value = parse_threshold_text(entry["threshold"])
         if "in_digest" in entry:
             item.in_digest = bool(entry["in_digest"])
+        if "critical" in entry:
+            item.critical = bool(entry["critical"])
 
         for url in entry.get("sources", []):
             url = clean_url(str(url))

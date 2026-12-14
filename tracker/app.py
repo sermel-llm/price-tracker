@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -50,6 +50,7 @@ from tracker.models import (
 )
 from tracker.notify import service as notify_service
 from tracker.notify import telegram
+from tracker.notify.messages import plural as messages_plural
 from tracker.parsers.base import parse_price
 from tracker.pricing import (
     all_time_low,
@@ -125,7 +126,7 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
             selectinload(Category.items).selectinload(Item.sources),
             selectinload(Category.items).selectinload(Item.image),
         )
-        .order_by(Category.name)
+        .order_by(func.coalesce(Category.position, 0), Category.id)
     ).all()
     context = {"categories": categories, "crawl_started": crawl == "started"}
     context["crawl_running"] = is_crawl_running()
@@ -148,6 +149,18 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     }
     context["journal"] = recent_notifications(session, 8)
     return templates.TemplateResponse(request, "index.html", context)
+
+
+def home_after_action(request: Request, session: Session):
+    """После добавления или удаления на главной.
+
+    Страница шлёт запрос в фоне с заголовком X-Return: page — сразу отдаём свежую главную,
+    без второго запроса (меньше задержка через медленную сеть). Иначе — обычный переход на /.
+    """
+    if request.headers.get("x-return") == "page":
+        session.expire_all()
+        return index(request, session)
+    return RedirectResponse("/", status_code=303)
 
 
 def journal_text(row: NotificationLog) -> str:
@@ -191,13 +204,98 @@ def events_page(request: Request, session: SessionDep):
 
 
 @app.post("/categories")
-def create_category(session: SessionDep, name: Annotated[str, Form(min_length=1)]):
+def create_category(
+    request: Request, session: SessionDep, name: Annotated[str, Form(min_length=1)]
+):
     name = name.strip()
     exists = session.scalar(select(Category).where(Category.name == name))
     if name and not exists:
-        session.add(Category(name=name))
+        session.add(Category(name=name, position=next_category_position(session)))
         session.commit()
+    return home_after_action(request, session)
+
+
+def next_category_position(session: Session) -> int:
+    """Новая категория — в конец списка на главной."""
+    return (session.scalar(select(func.max(Category.position))) or 0) + 1
+
+
+@app.post("/categories/{category_id}/collapse")
+def collapse_category(session: SessionDep, category_id: int, collapsed: Annotated[bool, Form()]):
+    """Свернуть или развернуть категорию на главной (запоминается в базе)."""
+    category = session.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    category.collapsed = collapsed
+    session.commit()
+    return RedirectResponse(f"/#category-{category_id}", status_code=303)
+
+
+@app.post("/categories/{category_id}/move")
+def move_category(
+    session: SessionDep, category_id: int, direction: Annotated[str, Form(pattern="^(up|down)$")]
+):
+    """Поднять или опустить категорию: меняется местами с соседней."""
+    ordered = session.scalars(
+        select(Category).order_by(func.coalesce(Category.position, 0), Category.id)
+    ).all()
+    for position, category in enumerate(ordered, start=1):  # без пропусков и пустых значений
+        category.position = position
+    index = next((i for i, c in enumerate(ordered) if c.id == category_id), None)
+    if index is None:
+        raise HTTPException(status_code=404, detail="Категория не найдена")
+    other = index - 1 if direction == "up" else index + 1
+    if 0 <= other < len(ordered):
+        a, b = ordered[index], ordered[other]
+        a.position, b.position = b.position, a.position
+    session.commit()
+    return RedirectResponse(f"/#category-{category_id}", status_code=303)
+
+
+@app.post("/items/track-bulk")
+def track_items_bulk(
+    session: SessionDep,
+    item_ids: Annotated[list[int], Form()],
+    on: Annotated[bool, Form()] = False,
+):
+    """Включить или отключить уведомления Telegram сразу у нескольких товаров."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        item.in_digest = on
+    session.commit()
     return RedirectResponse("/", status_code=303)
+
+
+@app.post("/items/critical-bulk")
+def critical_items_bulk(
+    session: SessionDep,
+    item_ids: Annotated[list[int], Form()],
+    on: Annotated[bool, Form()] = False,
+):
+    """Отметить выбранные товары важными (или снять отметку)."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        item.critical = on
+    session.commit()
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/items/delete-bulk")
+def delete_items_bulk(
+    request: Request, session: SessionDep, item_ids: Annotated[list[int], Form()]
+):
+    """Удалить выбранные товары вместе со ссылками, ценами и фото (после подтверждения)."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        session.delete(item)
+    session.commit()
+    return home_after_action(request, session)
+
+
+@app.post("/items/{item_id}/critical")
+def mark_critical(session: SessionDep, item_id: int, on: Annotated[bool, Form()] = False):
+    """Важный товар: подсветка в списке, напоминания о ручном вводе при ошибках обхода."""
+    item = get_item(session, item_id)
+    item.critical = on
+    session.commit()
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
 @app.post("/categories/{category_id}/rename")
@@ -230,13 +328,14 @@ def rename_item(session: SessionDep, item_id: int, name: Annotated[str, Form(max
 
 @app.post("/items")
 def create_item(
+    request: Request,
     session: SessionDep,
     name: Annotated[str, Form(min_length=1)],
     category_id: Annotated[int, Form()],
 ):
     session.add(Item(name=name.strip(), category_id=category_id))
     session.commit()
-    return RedirectResponse("/", status_code=303)
+    return home_after_action(request, session)
 
 
 def format_rub(kopecks: int | None) -> str:
@@ -353,6 +452,17 @@ AVAILABILITY_LABELS = {
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
 templates.env.globals["app_version"] = __version__
 templates.env.globals["crawl_running"] = is_crawl_running
+templates.env.globals["plural"] = messages_plural
+
+
+def item_order(items):
+    """Порядок товаров в категории: важные — сверху по алфавиту, затем остальные по добавлению."""
+    return sorted(
+        items, key=lambda i: (not i.critical, i.name.casefold() if i.critical else "", i.id)
+    )
+
+
+templates.env.filters["item_order"] = item_order
 # Крутится только кнопка, запустившая обход; остальные просто неактивны
 templates.env.globals["crawl_spins"] = lambda key: (
     is_crawl_running() and crawl_module.progress.key == key
@@ -843,16 +953,19 @@ async def import_toml(request: Request, session: SessionDep, file: UploadFile):
 
 
 @app.post("/categories/{category_id}/delete")
-def delete_category(session: SessionDep, category_id: int):
-    """Удалить можно только пустую категорию: товары сначала удаляются или переносятся."""
+def delete_category(request: Request, session: SessionDep, category_id: int):
+    """Удалить категорию вместе с товарами (их ссылки, цены и фото удаляются каскадом).
+
+    Подтверждение с числом товаров спрашивает страница.
+    """
     category = session.get(Category, category_id)
     if category is None:
         raise HTTPException(status_code=404, detail="Категория не найдена")
-    if category.items:
-        raise HTTPException(status_code=400, detail="В категории есть товары")
+    for item in list(category.items):
+        session.delete(item)
     session.delete(category)
     session.commit()
-    return RedirectResponse("/", status_code=303)
+    return home_after_action(request, session)
 
 
 @app.post("/settings/telegram-test", response_class=HTMLResponse)
