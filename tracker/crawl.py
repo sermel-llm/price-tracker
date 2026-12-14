@@ -45,6 +45,10 @@ class Progress:
     scope: str = ""  # «всех товаров», «категории …», «товара …» — после «Обновление цен для»
     key: str = "all"  # какая кнопка запустила: all, category:<id>, item:<id>
     retrying: bool = False  # ждём повторной попытки (капча, пустая страница)
+    # Итог по каждому источнику в порядке обхода — ячейки полосы прогресса:
+    # ok — цена получена, err — ошибка, retry — будет повторная попытка
+    results: list[str] = field(default_factory=list)
+    retry_at: float | None = None  # time.monotonic() следующей повторной попытки
     finished_at: float | None = None  # time.monotonic() конца обхода
     failed: int = 0  # источников с ошибкой после повторных попыток
 
@@ -149,7 +153,7 @@ def crawl_all(
         extractor = Extractor(session)
         llm = extractor if extractor.available else None
     last_hit: dict[str, float] = {}
-    retry: list[Source] = []
+    retry: list[tuple[Source, int]] = []  # источник и номер его ячейки в прогрессе
     try:
         sources = session.scalars(
             select(Source).where(Source.enabled.is_(True)).order_by(Source.domain, Source.id)
@@ -171,9 +175,11 @@ def crawl_all(
             last_hit[source.domain] = time.monotonic()
             report.checked += 1
             progress.done += 1
+            progress.results.append("ok" if ok else "err")
             if not ok:
                 if is_transient(source.last_error):
-                    retry.append(source)
+                    progress.results[-1] = "retry"
+                    retry.append((source, len(progress.results) - 1))
                 else:
                     report.failed += 1
                     report.errors.append(f"{source.domain}: {source.last_error}")
@@ -182,14 +188,17 @@ def crawl_all(
         # Капча или пустая страница часто бывают разовыми: одна повторная попытка
         # не раньше чем через минуту после первой (обычная пауза, не обход защиты)
         progress.retrying = bool(retry)
-        for source in retry:
+        for source, cell in retry:
             wait = last_hit.get(source.domain, 0) + RETRY_DELAY - time.monotonic()
             if wait > 0:
+                progress.retry_at = time.monotonic() + wait  # таймер в плашке
                 sleep(wait)
+            progress.retry_at = None
             # Claude уже пробовал в первой попытке — повтор только парсером
             client.cookies.clear()
             ok = crawl_source(session, source, client, None, retry=True)
             last_hit[source.domain] = time.monotonic()
+            progress.results[cell] = "ok" if ok else "err"
             if not ok:
                 report.failed += 1
                 report.errors.append(f"{source.domain}: {source.last_error}")

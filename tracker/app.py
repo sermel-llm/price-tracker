@@ -800,6 +800,7 @@ def crawl_item(session: SessionDep, background: BackgroundTasks, item_id: int):
 def crawl_status():
     """Ход обхода для полосы прогресса (опрашивается страницей раз в секунду)."""
     p = crawl_module.progress
+    now = time.monotonic()
     return {
         "running": is_crawl_running(),
         "done": p.done,
@@ -808,6 +809,9 @@ def crawl_status():
         "key": p.key,
         "retrying": p.retrying,
         "failed": p.failed,  # источников с ошибкой в последнем обходе (после повторов)
+        "results": p.results,  # ok / err / retry по каждому источнику — ячейки полосы
+        # секунды до повторной попытки (капча, пустая страница) — таймер в плашке
+        "retry_in": None if p.retry_at is None else max(0, round(p.retry_at - now)),
         # Сколько секунд назад закончился последний обход: страница после нажатия кнопки
         # может не застать короткий обход (один товар) и по этому полю понимает, что он прошёл
         "finished_ago": None if p.finished_at is None else time.monotonic() - p.finished_at,
