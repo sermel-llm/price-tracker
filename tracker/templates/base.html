@@ -109,7 +109,12 @@
       confirmDialog.querySelector("[data-close]").focus();  // по умолчанию — безопасная «Отмена»
     });
     confirmDialog.addEventListener("click", (e) => {
-      if (e.target.closest("[data-confirm]")) return confirmForm.submit();
+      if (e.target.closest("[data-confirm]")) {
+        confirmDialog.close();
+        // Страница может выполнить действие сама (без перезагрузки, с анимацией) — иначе обычная отправка
+        const handled = !confirmForm.dispatchEvent(new CustomEvent("confirmed", { cancelable: true, bubbles: true }));
+        return handled || confirmForm.submit();
+      }
       if (e.target === confirmDialog || e.target.closest("[data-close]")) confirmDialog.close();
     });
     // Клик по затемнённому фону (сам <dialog> за пределами содержимого) или по крестику — закрыть
