@@ -156,13 +156,13 @@
 {# Панель выбранных товаров: подписки группой #}
 <div class="select-bar" data-select-bar hidden>
   <span><strong data-select-count>0</strong> выбрано</span>
+  <button type="button" class="btn ghost sm" data-select-clear>Снять выбор</button>
   <span class="spacer"></span>
   <button type="button" class="btn sm" data-bulk="on">{{ icon("bell") }}Включить уведомления</button>
   <button type="button" class="btn sm" data-bulk="off">{{ icon("bell-off") }}Отключить</button>
   <button type="button" class="btn sm" data-bulk-star>{{ icon("star") }}<span>В важные</span></button>
   <button type="button" class="btn sm icon-only destructive-ghost" data-confirm-dialog="bulk-delete"
           title="Удалить выбранные товары" aria-label="Удалить выбранные товары">{{ icon("trash-2") }}</button>
-  <button type="button" class="btn ghost sm" data-select-clear>Снять выбор</button>
 </div>
 {# Удаление выбранных: отправляется после «Да, уверен» в окне подтверждения; список товаров — из флажков #}
 <form method="post" action="/items/delete-bulk" id="bulk-delete" hidden

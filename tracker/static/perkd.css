@@ -446,3 +446,5 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .popover .field-label { margin: -10px 0 -8px; font-size: 13px; color: var(--muted); }
 /* Название товара из двух ссылок (последнее слово — вместе со звёздочкой): подчёркиваются вместе */
 .item-title:has(.item-name:hover) .item-name { text-decoration: underline; }
+/* Оптическая поправка: у звезды «вес» ниже середины — в кнопках поднимаем на 1 px */
+.btn .icon:has(use[href$="#star"]), .btn .icon:has(use[href$="#star-filled"]) { translate: 0 -1px; }
