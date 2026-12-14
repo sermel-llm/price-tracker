@@ -427,7 +427,9 @@ button.badge.track-toggle:hover { filter: brightness(1.08); border-color: var(--
 body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .star-toggle:hover, .star-toggle.on { color: var(--warn); }
 /* Заголовок категории: число товаров — бейдж с рамкой */
-.count-badge { height: 20px; padding: 0 7px; font: 600 12px var(--mono); color: var(--muted); }
+.count-badge { height: 28px; min-width: 28px; justify-content: center; padding: 0 8px; font: 600 12px var(--mono); color: var(--muted); }
+/* Стрелка сворачивания — на одной вертикали с флажками выбора товаров (центр 24 px от края) */
+.category .collapse-btn { margin-left: -6px; }
 .category-popover { width: 320px; }
 /* Опасные действия: красная иконка-кнопка и красная кнопка подтверждения */
 .btn.destructive-ghost { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
