@@ -39,8 +39,10 @@
         title="Редактировать категорию" aria-label="Редактировать категорию">{{ icon("pencil") }}</button>
 <div popover id="{{ id }}" class="popover category-popover" style="position-anchor: --{{ id }}">
   <form method="post" action="/categories/{{ category.id }}/rename">
-    <div class="popover-head"><strong>Редактирование категории</strong><div class="sub">Изменить название</div></div>
-    <input name="name" value="{{ category.name }}" maxlength="100" required aria-label="Название категории">
+    <div class="popover-head"><strong>Редактирование категории</strong></div>
+    {# Подпись прижата к полю (6 px), как «Предыдущая цена» к полю цены #}
+    <label class="field-label" for="{{ id }}-name">Изменить название</label>
+    <input id="{{ id }}-name" name="name" value="{{ category.name }}" maxlength="100" required>
     <div class="popover-actions">
       {# Удаление: окно подтверждения (alert dialog); форма удаления — ниже, вне этой формы #}
       <button type="button" class="btn sm icon-only destructive-ghost" data-confirm-dialog="delete-category-{{ category.id }}"
