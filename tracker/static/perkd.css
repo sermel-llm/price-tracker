@@ -448,3 +448,11 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .item-title:has(.item-name:hover) .item-name { text-decoration: underline; }
 /* Оптическая поправка: у звезды «вес» ниже середины — в кнопках поднимаем на 1 px */
 .btn .icon:has(use[href$="#star"]), .btn .icon:has(use[href$="#star-filled"]) { translate: 0 -1px; }
+/* Карточка товара: картинка и название слева, «Обновить» и «Удалить товар» — по краям правой колонки */
+.item-head .head-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.item-head .head-title { min-width: 0; }
+.item-head { align-items: center; }
+/* ✎ и ☆ рядом с названием: кучнее, с рамкой как у кнопок */
+.title-row { gap: 4px; }
+.title-row h1 { margin-right: 6px; }
+.title-row .btn.icon-only { flex: none; }

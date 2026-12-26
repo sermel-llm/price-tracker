@@ -24,6 +24,7 @@ def no_real_telegram(monkeypatch):
     # Ссылки в сводке берутся из .env разработчика — в тестах их нет
     monkeypatch.setenv("TRACKER_PERKD_URL", "")
     monkeypatch.setenv("TRACKER_PUBLIC_URL", "")
+    monkeypatch.setenv("TRACKER_BACKUP_AGE_RECIPIENT", "")  # из dev .env — тесты без шифрования
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

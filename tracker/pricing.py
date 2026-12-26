@@ -43,10 +43,30 @@ def current_point(source: Source) -> PricePoint | None:
     Пока последний обход источника неудачен, его старая цена устарела и в лучшую цену
     не идёт — кроме цены, введённой вручную сегодня.
     """
+    shown = availability_point(source)
+    if shown is not None and shown.method == SourceMethod.MANUAL and not shown.effective_price:
+        return None  # сегодня вручную отмечено «нет в наличии» без цены
     point = latest_point(source)
     if point is None or not source.last_error or point.method == SourceMethod.MANUAL:
         return point
     return None
+
+
+def availability_point(source: Source) -> PricePoint | None:
+    """Точка, по которой показываем наличие: последняя удачная проверка или ручной ввод
+    сегодня — в том числе без цены («нет в наличии, цена не указана»)."""
+    manual = manual_point_today(source)
+    point = latest_point(source)
+    if manual is None:
+        return point
+    if point is None or _aware(manual.checked_at) >= _aware(point.checked_at):
+        return manual
+    return point
+
+
+def needs_manual(source: Source) -> bool:
+    """Ошибка обхода, которую сегодня ещё не закрыли ручным вводом."""
+    return bool(source.enabled and source.last_error and manual_point_today(source) is None)
 
 
 def manual_point_today(source: Source) -> PricePoint | None:

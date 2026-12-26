@@ -52,7 +52,7 @@
     <div class="category-list" data-categories>
     {% for category in categories %}
       {% set items = category.items | rejectattr("archived") | item_order %}
-      {% set cat_errors = items | selectattr("sources") | map(attribute="sources") | sum(start=[]) | selectattr("last_error") | list | length %}
+      {% set cat_errors = items | map(attribute="sources") | sum(start=[]) | select("needs_manual") | list | length %}
       <section class="card panel category{% if category.collapsed %} collapsed{% endif %}" id="category-{{ category.id }}" data-category="{{ category.id }}">
         <div class="panel-head">
           {# Свернуть / развернуть — запоминается в базе #}
@@ -87,7 +87,7 @@
           {% for item in items %}
             {% set best = best_price(item) %}
             {% set low = all_time_low(item) %}
-            {% set errors = item.sources | selectattr("last_error") | list | length %}
+            {% set errors = item.sources | select("needs_manual") | list | length %}
             <tr data-item="{{ item.id }}" data-name="{{ item.name | lower }}"{% if item.critical %} class="critical"{% endif %}>
               <td class="sel"><input type="checkbox" data-select value="{{ item.id }}" aria-label="Выбрать «{{ item.name }}»"></td>
               <td><div class="item-cell">
@@ -109,7 +109,7 @@
               {# Клик по бейджу — включить или отключить уведомления Telegram #}
               <td class="hide-sm"><button type="button" class="badge track-toggle{% if item.in_digest %} ok{% endif %}" data-track="{{ 'on' if item.in_digest else 'off' }}"
                   title="{{ 'Уведомления включены — отключить' if item.in_digest else 'Уведомления отключены — включить' }}">{% if item.in_digest %}{{ icon("bell") }}Да{% else %}{{ icon("bell-off") }}Нет{% endif %}</button></td>
-              <td class="nowrap">{% if errors %}<a href="/items/{{ item.id }}" class="badge err" title="Источники с ошибкой сканирования">{{ icon("triangle-alert") }}{{ errors }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
+              <td class="nowrap">{% if errors %}<a href="/items/{{ item.id }}" class="badge err" title="Источники с ошибкой: нужен ручной ввод">{{ icon("triangle-alert") }}{{ errors }}</a>{% else %}<span class="faint">—</span>{% endif %}</td>
             </tr>
           {% endfor %}
           </tbody>

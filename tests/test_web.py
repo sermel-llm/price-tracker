@@ -726,3 +726,57 @@ def test_background_actions_return_page(client):
         client.post("/categories", data={"name": "Обычный"}, follow_redirects=False).status_code
         == 303
     )
+
+
+def test_manual_out_of_stock_without_price(client):
+    """Нет в наличии, цена не указана: магазин выпадает из лучшей цены, ошибка закрыта."""
+    from tracker.models import PricePoint
+    from tracker.pricing import best_price, needs_manual
+
+    session, source_id = _broken_source(client)
+    assert "badge err" in client.get("/").text  # ошибка видна на главной
+    response = client.post(f"/sources/{source_id}/manual", data={"price": ""})
+    assert response.status_code == 400 and "укажите цену" in response.text  # в наличии — нужна
+    client.post(f"/sources/{source_id}/manual", data={"price": "", "availability": "out_of_stock"})
+    session.expire_all()
+    point = session.query(PricePoint).filter_by(source_id=source_id).one()
+    assert point.effective_price is None and point.availability == "out_of_stock"
+    item = session.get(Item, 1)
+    assert best_price(item).source.domain == "ok.ru"
+    assert not any(needs_manual(s) for s in item.sources)
+    assert "badge err" not in client.get("/").text  # счётчик ошибок снят
+    page = client.get("/items/1").text
+    assert 'title="Введено вручную, действует сегодня">Нет в наличии</span>' in page
+
+
+def test_claude_price_availability_can_be_corrected(client):
+    """У цены, которую нашёл Claude, наличие правится вручную — до следующей проверки."""
+    from tracker.models import Availability, PricePoint, Source, SourceMethod
+    from tracker.pricing import best_price
+
+    session = next(app.dependency_overrides[get_session]())
+    source = Source(item_id=1, url="https://shop.ru/x", domain="shop.ru", method=SourceMethod.LLM)
+    source.prices.append(
+        PricePoint(
+            effective_price=2000000,
+            regular_price=2000000,
+            availability=Availability.IN_STOCK,
+            method=SourceMethod.LLM,
+        )
+    )
+    session.add(source)
+    session.commit()
+    page = client.get("/items/1").text
+    assert f'action="/sources/{source.id}/manual"' in page and 'value="20 000"' in page.replace(
+        "\xa0", " "
+    )
+    client.post(f"/sources/{source.id}/manual", data={"price": "", "availability": "out_of_stock"})
+    session.expire_all()
+    assert (
+        best_price(session.get(Item, 1)) is None
+        or best_price(session.get(Item, 1)).source.domain != "shop.ru"
+    )
+    assert (
+        'title="Введено вручную, действует сегодня">Нет в наличии</span>'
+        in client.get("/items/1").text
+    )

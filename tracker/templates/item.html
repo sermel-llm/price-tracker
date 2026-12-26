@@ -6,7 +6,8 @@
 {% set limit = threshold_price(item) %}
 {% set low = all_time_low(item) %}
 {% set prev = previous_price(item) %}
-<div class="page-head">
+<div class="page-head grid4 item-head">
+  <div class="head-main">
   {# Картинка товара. С фото: клик — окно с крупным фото и кнопками «Загрузить / Взять из магазина /
      Удалить». Без фото: клик по заглушке — те же кнопки во всплывающем меню #}
   <script>
@@ -57,19 +58,21 @@
     {% endif %}
   </div>
   {% endif %}
-  <div>
+  <div class="head-title">
     <div class="crumbs"><a href="/">price-tracker</a> / {{ item.category.name }}</div>
     <div class="title-row"><h1>{{ item.name }}</h1>
-      {{ rename("rename-item", "/items/" ~ item.id ~ "/rename", "Название товара", item.name, 200) }}
+      {{ rename("rename-item", "/items/" ~ item.id ~ "/rename", "Название товара", item.name, 200, "btn sm icon-only") }}
       {# Важный товар: подсветка в списке и напоминания о ручном вводе при ошибках обхода #}
       <form method="post" action="/items/{{ item.id }}/critical">
         {% if not item.critical %}<input type="hidden" name="on" value="true">{% endif %}
-        <button class="btn ghost sm icon-only star-toggle{% if item.critical %} on{% endif %}"
+        <button class="btn sm icon-only star-toggle{% if item.critical %} on{% endif %}"
                 title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}"
                 aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button>
       </form></div>
   </div>
-  <span class="spacer"></span>
+  </div>
+  {# Как «Экспорт» и «Обновить сейчас» на главной: две кнопки по краям правой колонки #}
+  <div class="actions">
   <form method="post" action="/items/{{ item.id }}/crawl">
     <button class="btn{% if crawl_spins('item:' ~ item.id) %} spinning{% endif %}" data-crawl-btn="item:{{ item.id }}" {% if crawl_running() %}disabled{% endif %}>{{ icon("refresh-cw") }}Обновить</button>
   </form>
@@ -77,6 +80,7 @@
         onsubmit="return confirm('Удалить «{{ item.name }}» со всеми ценами?')">
     <button class="btn danger">{{ icon("trash-2") }}Удалить товар</button>
   </form>
+  </div>
 </div>
 
 {% if image_error %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Картинка: {{ image_error }}</span></div>{% endif %}
@@ -213,6 +217,10 @@
       {% for source in item.sources | sort(attribute="domain") %}
         {% set last = latest_point(source) %}
         {% set manual = manual_point_today(source) %}
+        {% set shown = availability_point(source) %}
+        {# Править вручную можно источник с ошибкой обхода и цену, которую нашёл Claude #}
+        {% set via_claude = source.method == "llm" or (last and last.method == "llm") %}
+        {% set editable = source.last_error or via_claude or (manual and shown and shown.id == manual.id) %}
         <tr id="source-{{ source.id }}">
           <td>
             <span class="source-name"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
@@ -228,13 +236,14 @@
             {% if stale %}<s class="faint" title="Устарела: последняя удачная проверка {{ source.last_success_at | local }}">{{ last.effective_price | rub }}</s>
             {% elif last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
             {% elif last %}{{ last.regular_price | rub }}
+            {% elif manual and not manual.effective_price %}<span class="faint" title="Введено вручную: цена не указана">—</span>
             {% elif not source.last_error %}<span class="faint">—</span>{% endif %}
-            {% if source.last_error %}
+            {% if editable %}
               {# Источник с ошибкой обхода: цену можно ввести вручную — действует сегодня.
                  Окно — нативный popover браузера в стиле Basecoat Popover #}
-              {% if manual %}
+              {% if manual or not source.last_error %}
                 <button type="button" class="btn sm icon-only" popovertarget="manual-{{ source.id }}"
-                        style="anchor-name: --manual-{{ source.id }}" title="Ввести цену вручную" aria-label="Ввести цену вручную">{{ icon("pencil") }}</button>
+                        style="anchor-name: --manual-{{ source.id }}" title="Поправить цену и наличие вручную" aria-label="Поправить цену и наличие вручную">{{ icon("pencil") }}</button>
               {% else %}
                 <button type="button" class="btn sm" popovertarget="manual-{{ source.id }}"
                         style="anchor-name: --manual-{{ source.id }}">{{ icon("plus") }}Добавить вручную</button>
@@ -242,11 +251,16 @@
               <div popover id="manual-{{ source.id }}" class="popover manual-popover" style="position-anchor: --manual-{{ source.id }}">
                 <form method="post" action="/sources/{{ source.id }}/manual">
                   <div class="popover-head"><strong>Цена вручную</strong>
-                    <div class="sub">Обход {{ source.domain }} не проходит. Цена действует до конца дня.</div></div>
+                    <div class="sub">{% if source.last_error %}Обход {{ source.domain }} не проходит. Цена действует до конца дня.
+                      {%- else %}Поправка действует до следующей проверки, но не дольше конца дня.{% endif %}
+                      Без наличия цену можно не указывать.</div></div>
+                  {% set known_av = (manual or last_known_point(source)).availability if (manual or last_known_point(source)) else "in_stock" %}
+                  {% set known_av = known_av if known_av in ("in_stock", "out_of_stock", "preorder") else "in_stock" %}
                   {# Поле в фокусе сразу при открытии окна — можно печатать новую цену #}
                   <span class="input-unit"><input name="price" inputmode="decimal" data-thousands autofocus onfocus="this.select()"
-                    placeholder="Например, 25 990" required aria-label="Цена, ₽"
-                    value="{{ (manual.effective_price // 100) | thousands if manual else '' }}"><span class="unit">₽</span></span>
+                    placeholder="Например, 25 990" aria-label="Цена, ₽" {% if known_av == "in_stock" %}required{% endif %}
+                    {% set prefill = manual if manual else (last if not source.last_error else none) %}
+                    value="{{ (prefill.effective_price // 100) | thousands if prefill and prefill.effective_price else '' }}"><span class="unit">₽</span></span>
                   {# Последняя цена источника в базе: кнопка «копировать» переносит её в поле #}
                   {% set known = last_known_point(source) %}
                   {% if known %}{% set known_rub = (known.effective_price // 100) | thousands %}
@@ -259,9 +273,9 @@
                     <button type="button" class="btn ghost sm icon-only" disabled title="Копировать нечего" aria-label="Предыдущей цены нет">{{ icon("copy") }}</button></div>
                   {% endif %}
                   {# Наличие: по умолчанию — как при последней проверке (или ручном вводе) #}
-                  {% set known_av = (manual or last_known_point(source)).availability if (manual or last_known_point(source)) else "in_stock" %}
-                  {% set known_av = known_av if known_av in ("in_stock", "out_of_stock", "preorder") else "in_stock" %}
-                  <div class="segmented three" role="radiogroup" aria-label="Наличие">
+                  {# Цена обязательна только «В наличии» #}
+                  <div class="segmented three" role="radiogroup" aria-label="Наличие"
+                       onchange="this.form.elements.price.required = this.form.elements.availability.value === 'in_stock'">
                     {% for value, label in (("in_stock", "В наличии"), ("out_of_stock", "Нет в наличии"), ("preorder", "Под заказ")) %}
                     <label><input type="radio" name="availability" value="{{ value }}" {% if value == known_av %}checked{% endif %}><span>{{ label }}</span></label>
                     {% endfor %}
@@ -279,6 +293,7 @@
           </div></td>
           <td class="nowrap">
             {# Наличие показываем и для ручной цены; что цена ручная — видно по ✎ у цены #}
+            {% set manual = manual if manual and shown and shown.id == manual.id else none %}
             {% if manual and manual.availability == "in_stock" %}<span class="badge ok" title="Введено вручную, действует сегодня">В наличии</span>
             {% elif manual %}<span class="badge" title="Введено вручную, действует сегодня">{{ availability_labels[manual.availability] | capitalize }}</span>
             {% elif source.last_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка{% if source.fail_streak > 1 %} ×{{ source.fail_streak }}{% endif %}</span>
