@@ -132,7 +132,7 @@
     {# Линии магазинов: включаются чипами, поверх минимума по рынку #}
     <div class="store-chips" role="radiogroup" aria-label="Линии магазинов">
       <span class="sub">Магазины:</span>
-      {% for store in chart.stores %}<button type="button" class="chip" data-store="{{ loop.index }}" aria-pressed="false"><i></i>{{ store.domain }}</button>{% endfor %}
+      {% for store in chart.stores %}<button type="button" class="chip" data-store="{{ loop.index }}" aria-pressed="false">{{ store.domain }}</button>{% endfor %}
     </div>
     {% endif %}
     <div class="panel-foot sub">
@@ -301,8 +301,6 @@
         storeSets.forEach((set, i) => { set.hidden = !(on && i === chip.dataset.store - 1); });
         priceChart.update();
       });
-      document.querySelectorAll(".store-chips [data-store]").forEach((chip) => {
-        chip.querySelector("i").style.background = blue; });
     })();
     </script>
   {% else %}

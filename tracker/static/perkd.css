@@ -465,10 +465,8 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .store-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 12px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted);
   font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
-.chip i { width: 8px; height: 8px; border-radius: 50%; opacity: .45; transition: opacity .15s; }
 .chip:hover { color: var(--fg); background: var(--subtle); }
 .chip[aria-pressed="true"] { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); }
-.chip[aria-pressed="true"] i { opacity: 1; }
 .history-dialog { width: min(640px, calc(100vw - 32px)); }
 .history-body { max-height: min(70vh, 560px); overflow: auto; padding: 8px 20px 20px; }
 .history-body table { width: 100%; }
