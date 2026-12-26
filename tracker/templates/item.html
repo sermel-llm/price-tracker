@@ -123,7 +123,8 @@
       <div class="desc" style="margin-top:6px">Самая низкая цена за день среди всех магазинов</div></div>
   </div>
   {% if chart.days %}
-    <div style="padding:16px 16px 8px;height:260px"><canvas id="price-chart"></canvas></div>
+    {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки) было ровно 16 px: Chart.js добавляет свои ~5 px #}
+    <div style="padding:11px 11px 8px 7px;height:260px"><canvas id="price-chart"></canvas></div>
     <div class="panel-foot sub">
       {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёный фон, выше — красный.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
     </div>
@@ -160,12 +161,15 @@
           g.restore();
         },
       };
-      // Первая и последняя точки — в 16 px от краёв рамки, а не на самой границе
+      // Первая и последняя точки — в 16 px от краёв рамки, а не на самой границе,
       const inset = {
         id: "inset",
         afterLayout(c) {
-          const x = c.scales.x;
-          x._startPixel = x.left + 16; x._endPixel = x.right - 16; x._length = x._endPixel - x._startPixel;
+          // и крайние цены (верхняя и нижняя линии сетки) — в 16 px от верха и низа рамки
+          for (const s of [c.scales.x, c.scales.y]) {
+            const [a, b] = s.isHorizontal() ? [s.left, s.right] : [s.top, s.bottom];
+            s._startPixel = a + 16; s._endPixel = b - 16; s._length = s._endPixel - s._startPixel;
+          }
         },
       };
       // Рамка графика со скруглением, как у карточек: границы области видны сразу
@@ -217,12 +221,15 @@
           },
           scales: {
             // Вертикальные пунктирные линии по датам подписей оси
-            // Первая и последняя точки — в 16 px от краёв рамки, а не на самой границе
-            x: { grid: { color: css("--chart-grid"), drawTicks: false }, border: { display: false, dash: [4, 4] },
+            // Первая и последняя точки — в 16 px от краёв рамки, а не на самой границе,
+            // Подписи помещаются внутри отступов — без запаса по краям: слева, сверху и справа
+            // от рамки одинаковые 16 px (как отступ карточки)
+            x: { afterFit: (s) => { s.paddingLeft = 0; s.paddingRight = 0; }, grid: { color: css("--chart-grid"), drawTicks: false }, border: { display: false, dash: [4, 4] },
                  ticks: { color: css("--muted"), font, padding: 8, maxRotation: 0, autoSkipPadding: 16 } },
             // Порог всегда в кадре, чтобы были видны обе зоны
-            y: { grid: { color: css("--border"), drawTicks: false,
-                   lineWidth: (c) => (c.index === 0 || c.index === c.scale.ticks.length - 1 ? 0 : 1) }, border: { display: false }, grace: "8%",
+            y: { afterFit: (s) => { s.paddingTop = 0; s.paddingBottom = 0; },
+                 grid: { color: css("--border"), drawTicks: false,
+ }, border: { display: false }, grace: "8%",
                  suggestedMin: limit == null ? undefined : Math.min(...price, limit),
                  suggestedMax: limit == null ? undefined : Math.max(...price, limit),
                  ticks: { color: css("--muted"), font, padding: 8, maxTicksLimit: 5, callback: rub } },
