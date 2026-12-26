@@ -133,7 +133,7 @@
   </div>
   {% if chart.days %}
     {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки), снизу (от подписей дат) было ровно 16 px: Chart.js добавляет свои ~5 px #}
-    <div style="padding:11px 11px 4px 7px;height:260px"><div class="chart-box"><canvas id="price-chart"></canvas><span class="chart-pulse" hidden></span><div class="chart-tip" hidden></div></div></div>
+    <div style="padding:11px 11px 4px 7px;height:260px"><div class="chart-box"><canvas id="price-chart"></canvas><span class="chart-pulse" hidden></span><div class="chart-tip" aria-hidden="true"></div></div></div>
     {% if chart.stores | length > 1 %}
     {# Линии магазинов: включаются чипами, поверх минимума по рынку #}
     <div class="store-chips" role="radiogroup" aria-label="Линии магазинов">
@@ -258,7 +258,7 @@
             // Своя HTML-подсказка: строки в порядке линий на графике (сверху вниз), цены — по правому краю
             tooltip: { enabled: false, external: ({ chart: c, tooltip: t }) => {
               const box = c.canvas.parentNode.querySelector(".chart-tip");
-              if (!t.opacity || !t.dataPoints?.length) { box.hidden = true; return; }
+              if (!t.opacity || !t.dataPoints?.length) { box.classList.remove("show"); return; }
               const rows = t.dataPoints.filter((p) => p.dataset.label !== "" && p.parsed.y != null).map((p) => {
                 if (p.datasetIndex === 0) {
                   const d = chart.days[p.dataIndex];
@@ -270,7 +270,7 @@
               const esc = (v) => String(v).replace(/[&<>"]/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
               box.innerHTML = `<strong>${esc(t.title[0])}</strong>` + rows.map((r) =>
                 `<i style="background:${r.color}"></i><span>${esc(r.name)}</span><b${r.main ? ' class="main"' : ""}>${rub(r.y)}</b>`).join("");
-              box.hidden = false;
+              box.classList.add("show");
               const w = box.offsetWidth, x = t.caretX + 14 + w > c.width / devicePixelRatio ? t.caretX - 14 - w : t.caretX + 14;
               box.style.left = x + "px"; box.style.top = Math.max(0, t.caretY - box.offsetHeight / 2) + "px";
             } },
@@ -296,7 +296,7 @@
       });
       // Подсказка — только пока курсор над графиком
       priceChart.canvas.addEventListener("mouseleave", () => {
-        priceChart.canvas.parentNode.querySelector(".chart-tip").hidden = true;
+        priceChart.canvas.parentNode.querySelector(".chart-tip").classList.remove("show");
       });
       document.querySelector(".store-chips")?.addEventListener("click", (e) => {
         const chip = e.target.closest("[data-store]"); if (!chip) return;

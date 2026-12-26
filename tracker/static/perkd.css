@@ -335,8 +335,6 @@ form.threshold { display: flex; flex-direction: column; gap: 14px; padding-top: 
 .dialog { padding: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--fg);
   box-shadow: 0 16px 48px rgb(0 0 0 / .3); max-width: min(560px, calc(100% - 32px)); width: 100%; }
 .dialog::backdrop { background: rgb(0 0 0 / .5); backdrop-filter: blur(4px); }
-.dialog[open] { animation: dialog-in .15s ease-out; }
-@keyframes dialog-in { from { opacity: 0; scale: .96; } }
 .dialog-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 0 20px; }
 .dialog-head strong { flex: 1; font-size: 15px; font-weight: 600; line-height: 1.35; }
 .image-dialog img { display: block; width: calc(100% - 40px); aspect-ratio: 1; margin: 14px 20px 20px; object-fit: contain;
@@ -483,7 +481,6 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .chart-tip span { color: var(--muted); }
 .chart-tip b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; }
 .chart-tip b.main { font-weight: 600; }
-.chart-tip[hidden] { display: none; }
 .history-body { overflow-x: hidden; }
 /* 2.13.0 — архив */
 tr.group-row td { background: var(--subtle); color: var(--muted); font-size: 12px; padding-top: 6px; padding-bottom: 6px; }
@@ -497,3 +494,57 @@ details.archive .chev { transition: transform .2s; }
 details.archive[open] .chev { transform: rotate(180deg); }
 details.archive:not([open]) > summary { border-bottom: 0; }
 .notice .icon { flex: none; }
+
+/* 2.14.0 — анимации. Общие правила: 150–200 мс, ease-out; при «уменьшить движение» — без них */
+:root { --ease-out: cubic-bezier(.2, .8, .2, 1); interpolate-size: allow-keywords; }
+
+/* Окна (как alert-dialog в Basecoat): появляются с зумом 95% → 100% и растворением, так же закрываются */
+.dialog, .popover {
+  opacity: 0; scale: .95;
+  transition: opacity .15s ease-out, scale .15s var(--ease-out), overlay .15s allow-discrete, display .15s allow-discrete;
+}
+.dialog[open], .popover:popover-open { opacity: 1; scale: 1; }
+@starting-style { .dialog[open], .popover:popover-open { opacity: 0; scale: .95; } }
+.popover { transform-origin: top right; }
+.dialog::backdrop { opacity: 0; transition: opacity .15s ease-out, overlay .15s allow-discrete, display .15s allow-discrete; }
+.dialog[open]::backdrop { opacity: 1; }
+@starting-style { .dialog[open]::backdrop { opacity: 0; } }
+
+/* Наведение и смена состояния — плавная смена цвета; нажатие — лёгкое «вдавливание» */
+.btn, .badge, .tabs a, .chip, .star-btn, .star-toggle, .thumb, input, select, textarea, .segmented span, .period-switch button {
+  transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s, opacity .15s, scale .1s;
+}
+.btn:active:not([disabled]), .chip:active, button.badge:active, .star-btn:active, .segmented label:active span { scale: .96; }
+/* К кнопке привязано окно (popover): без «вдавливания», иначе окно смещается вслед за кнопкой */
+.btn[popovertarget]:active, [style*="anchor-name"]:active { scale: none; }
+tbody tr { transition: background-color .15s; }
+.btn .icon { transition: rotate .2s var(--ease-out); }
+
+/* Звёздочка «важный»: короткий «прыжок» при включении */
+@keyframes star-pop { 40% { scale: 1.35; } }
+.star-btn.on .icon, .star-toggle.on .icon { animation: star-pop .3s var(--ease-out); }
+
+/* Панель выбранных товаров выезжает снизу и уезжает обратно */
+.select-bar { transition: opacity .2s ease-out, translate .2s var(--ease-out), display .2s allow-discrete; }
+.select-bar[hidden] { opacity: 0; translate: -50% 12px; }
+@starting-style { .select-bar:not([hidden]) { opacity: 0; translate: -50% 12px; } }
+
+/* Раздел «Архив» на главной раскрывается плавно */
+details.archive::details-content { block-size: 0; overflow: hidden; transition: block-size .25s var(--ease-out), content-visibility .25s allow-discrete; }
+details.archive[open]::details-content { block-size: auto; }
+
+/* Плашки (ошибки, архив) — появляются мягко */
+.notice { animation: fade-in .2s ease-out; }
+@keyframes fade-in { from { opacity: 0; translate: 0 -4px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop { transition-duration: 0s !important; animation-duration: 0s !important; }
+  .brand .dot, .chart-pulse { animation: none !important; }
+}
+/* Подсказка графика: появляется и скрывается так же, как окна (зум 95% → 100% и растворение) */
+.chart-tip { opacity: 0; scale: .95; visibility: hidden; transition: opacity .15s ease-out, scale .15s var(--ease-out), visibility .15s; }
+.chart-tip.show { opacity: 1; scale: 1; visibility: visible; }
+/* Наведение на поле ввода: рамка светлеет (как Input в uiarc); в фокусе — синяя рамка, как раньше */
+input:not([type="checkbox"], [type="radio"], [disabled]):hover:not(:focus),
+select:not([disabled]):hover:not(:focus),
+.input-unit:hover input:not([disabled], :focus) { border-color: color-mix(in srgb, var(--border), var(--fg) 30%); }
