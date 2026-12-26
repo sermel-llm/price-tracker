@@ -451,7 +451,11 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 /* Карточка товара: картинка и название слева, «Обновить» и «Удалить товар» — по краям правой колонки */
 .item-head .head-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .item-head .head-title { min-width: 0; }
-.item-head { align-items: center; }
+.item-head .actions { align-self: end; }  /* по центру строки с названием */
+/* Длинное название обрезается у правого края третьей карточки и уходит в градиент, как вкладка Chrome */
+.item-head .title-row { min-width: 0; }
+.item-head .title-row h1 { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+.item-head .title-row h1.clipped { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 /* ✎ и ☆ рядом с названием: кучнее, с рамкой как у кнопок */
 .title-row { gap: 4px; }
 .title-row h1 { margin-right: 6px; }
