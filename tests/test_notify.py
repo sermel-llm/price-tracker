@@ -164,12 +164,16 @@ def test_digest_content(session):
         '🟩 <a href="https://perkd.test/">perkd</a> / '
         '<a href="https://prices.test/">price-tracker</a>\n<b>Ежедневная сводка цен — 01.12</b>'
     )
-    assert "<b>&gt; ПК</b>" in text
-    assert 'Сегодня · 26 000 ₽ · <a href="https://kns.ru/ssd/SSD">kns.ru</a>' in text
-    assert "Вчера · <s>28 000 ₽</s> · 🟢 −7,1%" in text
-    assert "Ист. мин. · 26 000 ₽ · за 1 день" in text
-    assert "🔥 Минимум за всё время\n✅ Ниже порога" in text
-    assert "Вчера · <s>5 000 ₽</s> · без изменений" in text  # Мышь
+    # Дерево: категория — заголовок, товары — ветки со ссылкой на страницу товара
+    assert (
+        "<b>ПК</b>\n"
+        '├── <a href="https://prices.test/items/1">SSD</a> — <b>26 000 ₽</b> 🟢 −7,1%\n'
+        "│      🔥 минимум за всё время\n"
+        "│      ✅ ниже порога 26 600 ₽\n"
+        "│\n"
+        '└── <a href="https://prices.test/items/2">Мышь</a> — <b>5 000 ₽</b> —'
+    ) in text
+    assert "🟢/🔴 — к вчера" in text  # расшифровка значков внизу
     assert message.buttons == []
     assert "Ошибок" not in text  # ошибок нет — строки нет
 
@@ -186,10 +190,11 @@ def test_digest_price_rise_and_groups(session):
     text = messages.digest(
         session.query(Item).all(), utcnow(), "01.12", only_changes=False, heartbeat=True
     ).text.replace("\xa0", " ")
-    assert "Вчера · <s>1 000 ₽</s> · 🔴 +10,0%" in text
-    assert "Ист. мин. · 1 000 ₽" in text and "Минимум за всё время" not in text.split("Флешка")[0]
-    assert "Флешка" in text and "Вчера" not in text.split("Флешка")[1]  # вчера данных не было
-    assert text.index("<b>&gt; ПК</b>") < text.index("<b>&gt; Накопители")
+    assert "└── Кабель — <b>1 100 ₽</b> 🔴 +10,0%" in text
+    assert "минимум за всё время" not in text.split("Флешка")[0]
+    # Флешка: первая цена только что — наблюдаем, без 🔥
+    assert "└── Флешка — <b>2 000 ₽</b> —\n       🆕 добавлен, наблюдаем первые сутки" in text
+    assert text.index("<b>ПК</b>") < text.index("<b>Накопители</b>")
 
 
 @pytest.mark.parametrize(
@@ -257,7 +262,8 @@ def test_digest_shows_only_error_count(session):
         [item], utcnow(), "01.12", only_changes=False, heartbeat=True, public_url="https://p.test/"
     )
     assert '⚠️ Ошибок: 2. <a href="https://p.test/events">Подробности</a>' in linked.text
-    assert "HTTP 401" not in message.text and "shop0.ru" not in message.text
+    assert "HTTP 401" not in message.text.split("Ошибок")[0]
+    assert "⚠️ нужен ручной ввод: shop0.ru, shop1.ru" in message.text  # off.ru выключен
 
 
 def test_heartbeat_mentions_error_count(session):
@@ -299,5 +305,44 @@ def test_previous_price_falls_back_to_last_value(session):
     item = make_item(session, [(30000, 5), (28000, 0)], name="Новый")  # вчерашних данных нет
     assert previous_price(item, utcnow()) == (3000000, False)
     text = messages.digest([item], utcnow(), "05.12", False, True).text.replace("\xa0", " ")
-    assert "Ранее · <s>30 000 ₽</s> · 🟢 −6,7%" in text
+    assert "Новый — <b>28 000 ₽</b> 🟢 −6,7%" in text
     assert previous_price(make_item(session, [(1000, 0)], name="Один"), utcnow()) is None
+
+
+def test_manual_reminder_lists_errors_critical_first(session):
+    from tracker.models import PricePoint as Point
+    from tracker.models import SourceMethod
+
+    plain = make_item(session, [(5000, 30)], name="Мышь")
+    star = make_item(session, [(9000, 30)], name="Wera", critical=True)
+    fixed = make_item(session, [(7000, 30)], name="Knipex")
+    for item in (plain, star, fixed):
+        item.sources.append(
+            Source(url=f"https://dns.ru/{item.name}", domain="dns.ru", last_error="HTTP 401")
+        )
+    # у Knipex цену сегодня уже ввели вручную — напоминать не о чем
+    fixed.sources[1].prices.append(
+        Point(effective_price=700000, method=SourceMethod.MANUAL, availability=IN)
+    )
+    session.commit()
+    message = messages.manual_reminder(
+        session.query(Item).all(), "26.12", public_url="https://p.test"
+    )
+    assert message.key == "manual:26.12"
+    assert message.text.endswith(
+        '├── ⭐ <a href="https://p.test/items/2">Wera</a> — dns.ru\n'
+        '└── <a href="https://p.test/items/1">Мышь</a> — dns.ru'
+    )
+    assert "Knipex" not in message.text
+    assert messages.manual_reminder([fixed], "26.12", None) is None
+
+
+@respx.mock
+def test_send_digest_adds_manual_reminder(session, telegram_on):
+    route = respx.post(API).respond(200, json={"ok": True})
+    item = make_item(session, [(28000, 30), (26000, 0)], name="SSD")
+    item.sources.append(Source(url="https://dns.ru/x", domain="dns.ru", last_error="капча"))
+    session.commit()
+    service.send_digest(session)
+    texts = sent_texts(route)
+    assert "Ежедневная сводка" in texts[0] and "Нужен ручной ввод" in texts[1]

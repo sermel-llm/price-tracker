@@ -16,6 +16,9 @@ from tracker.pricing import best_price, threshold_price
 SUSPICIOUS_JUMP = 0.40
 # После стольких неудач подряд источник считается сломанным (сообщаем один раз)
 FAILING_STREAK = 3
+# Первые сутки после первой цены товара (или нового источника) только наблюдаем:
+# первая же цена иначе сразу «минимум за всё время» и «ниже порога»
+NEW_PERIOD = timedelta(hours=24)
 
 
 def is_suspicious(previous: int | None, new: int) -> bool:
@@ -123,6 +126,24 @@ def history_min(item: Item, start: datetime | None, end: datetime) -> int | None
     return min(prices, default=None)
 
 
+def first_seen(points) -> datetime | None:
+    return min((_aware(p.checked_at) for p in points if _good(p)), default=None)
+
+
+def observing(item: Item, now: datetime) -> str | None:
+    """Товар или его лучший источник новые (первая цена меньше суток назад) —
+    срочных сообщений и значков 🔥/✅ нет. Возвращает пояснение для сводки."""
+    first = first_seen(p for s in item.sources for p in s.prices)
+    if first is not None and now - first < NEW_PERIOD:
+        return "добавлен, наблюдаем первые сутки"
+    best = best_price(item)
+    if best is not None:
+        first = first_seen(best.source.prices)
+        if first is not None and now - first < NEW_PERIOD:
+            return f"новый источник {best.source.domain}, наблюдаем первые сутки"
+    return None
+
+
 def item_events(item: Item, crawl_started: datetime) -> list[Event]:
     """События товара по итогам обхода, начатого в `crawl_started`."""
     events: list[Event] = []
@@ -133,6 +154,8 @@ def item_events(item: Item, crawl_started: datetime) -> list[Event]:
     best = best_price(item)
     if best is None or best.point.availability != Availability.IN_STOCK:
         return events
+    if observing(item, _aware(crawl_started) + timedelta(seconds=1)):
+        return events  # новый товар или источник: первые сутки без событий о цене
     price = best.price
 
     all_time = history_min(item, None, crawl_started)

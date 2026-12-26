@@ -82,7 +82,7 @@ def test_suspicious_and_out_of_stock_points_ignored():
 
 def test_below_threshold_percent():
     item = item_with(
-        src("a.ru", pt(28000, 1), pt(25000)),
+        src("a.ru", pt(28000, 2), pt(25000)),
         baseline_price=2800000,
         threshold_type=ThresholdType.PERCENT,
         threshold_value=1000,  # −10% от 28 000 = 25 200
@@ -104,3 +104,17 @@ def test_describe_all_time_low():
     item = item_with(src("a.ru", pt(30000, 3), pt(27000)))
     low = next(e for e in item_events(item, NOW - timedelta(minutes=1)) if e.kind.urgent)
     assert low.describe() == "SSD: новый исторический минимум 27 000 ₽ (был 30 000 ₽)"
+
+
+def test_new_item_and_new_source_are_observed_first_day():
+    """Первые сутки после первой цены — без событий о цене (ни 🔥, ни ниже порога)."""
+    fresh = item_with(
+        src("a.ru", pt(25000)),
+        threshold_type=ThresholdType.RUB,
+        threshold_value=3000000,
+    )
+    assert kinds(fresh) == set()
+    old_shop = src("a.ru", pt(30000, 5), pt(30000))
+    new_shop = src("b.ru", pt(20000))  # новый источник дешевле — не «исторический минимум»
+    assert kinds(item_with(old_shop, new_shop)) == set()
+    assert EventKind.NEW_ALL_TIME_LOW in kinds(item_with(src("c.ru", pt(30000, 5), pt(20000))))

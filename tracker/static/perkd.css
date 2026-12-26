@@ -460,3 +460,5 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .title-row { gap: 4px; }
 .title-row h1 { margin-right: 6px; }
 .title-row .btn.icon-only { flex: none; }
+/* Товар, которому нужен ручной ввод: красная метка у левого края строки */
+table.items tr.needs-manual > td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
