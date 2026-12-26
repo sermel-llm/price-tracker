@@ -1,5 +1,6 @@
 """Расчёты по ценам: последняя точка источника, лучшая цена товара, порог."""
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -227,24 +228,22 @@ def _market_days(item: Item, timezone: str, today: date | None) -> list[dict]:
     return result
 
 
-AVERAGE_PERIODS = (("all", "всё время", None), ("year", "12 мес", 365), ("quarter", "3 мес", 90))
-
-
-def average_prices(days: list[dict], today: date) -> dict[str, int | None]:
-    """Средняя дневная цена «по рынку» (в копейках) за всё время, 12 и 3 месяца.
-
-    Считаются дни, когда товар был в наличии; если таких нет — все дни.
-    """
-    result: dict[str, int | None] = {}
-    for key, _, span in AVERAGE_PERIODS:
-        chosen = [
-            d
-            for d in days
-            if span is None or date.fromisoformat(d["date"]) > today - timedelta(days=span)
-        ]
-        chosen = [d for d in chosen if d["in_stock"]] or chosen
-        result[key] = round(sum(d["price"] for d in chosen) / len(chosen) * 100) if chosen else None
-    return result
+def market_average(item: Item) -> tuple[int, int] | None:
+    """Средняя цена по рынку: среднее арифметическое всех удачных цен всех источников
+    (копейки, с округлением вверх до рубля) и за сколько дней есть данные."""
+    points = [
+        p
+        for s in item.sources
+        if s.enabled
+        for p in s.prices
+        if p.error is None and p.effective_price and not p.suspicious
+    ]
+    if not points:
+        return None
+    mean = sum(p.effective_price for p in points) / len(points)
+    tz = _zone()
+    days = {_local_date(p.checked_at, tz) for p in points}
+    return math.ceil(mean / 100) * 100, (max(days) - min(days)).days + 1
 
 
 def chart_data(item: Item, timezone: str, today: date | None = None) -> dict:

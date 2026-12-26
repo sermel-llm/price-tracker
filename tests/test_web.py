@@ -797,5 +797,5 @@ def test_item_page_average_and_history(client):
     item.sources.append(source)
     session.commit()
     page = client.get("/items/1").text.replace("\xa0", " ")
-    assert "Средняя цена" in page and "10 000 ₽" in page
+    assert "Средняя цена" in page and "за 1 день · по всем источникам" in page
     assert f'id="history-{source.id}"' in page and "капча" in page

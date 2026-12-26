@@ -7,7 +7,7 @@
 {% set low = all_time_low(item) %}
 {% set prev = previous_price(item) %}
 {% set chart = chart_data(item) %}
-{% set avg = average_prices(chart.days) %}
+{% set avg = market_average(item) %}
 <div class="page-head grid4 item-head">
   <div class="head-main">
   {# Картинка товара. С фото: клик — окно с крупным фото и кнопками «Загрузить / Взять из магазина /
@@ -108,27 +108,17 @@
     <div class="value">{{ low.price | rub if low else "—" }}</div>
     <div class="hint">{% if low %}{{ low.point.checked_at | local }} · {{ low.source.domain }}{% else %}за всё время{% endif %}</div>
   </div>
-  {# Средняя дневная цена по рынку: переключатель периода прямо в карточке #}
-  <div class="card stat avg-stat">
-    <div class="label">Средняя цена
-      <span class="period-switch" role="radiogroup" aria-label="Период">
-        {% for key, label, _ in average_periods %}
-        <button type="button" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}"
-                data-avg="{{ avg[key] | rub if avg[key] else '—' }}" data-hint="{{ 'за ' ~ label }}">{{ label if not loop.first else "всё" }}</button>
-        {% endfor %}
-      </span></div>
-    <div class="value {% if not avg.all %}faint{% endif %}">{{ avg.all | rub if avg.all else "—" }}</div>
-    <div class="hint">{% if avg.all %}за всё время · по дневному минимуму{% else %}цены ещё нет{% endif %}</div>
+  {# Средняя цена по рынку: все удачные цены всех источников; период — примерно, за сколько есть данные #}
+  <div class="card stat">
+    <div class="label">Средняя цена</div>
+    <div class="value {% if not avg %}faint{% endif %}">{{ avg[0] | rub if avg else "—" }}</div>
+    <div class="hint">{% if avg %}{% set d = avg[1] %}
+      {%- if d > 365 %}{% set n = d // 365 %}за {{ plural(n, "год", "года", "лет") }}
+      {%- elif d > 30 %}{% set n = d // 30 %}за {{ plural(n, "месяц", "месяца", "месяцев") }}
+      {%- else %}за {{ plural(d, "день", "дня", "дней") }}{% endif %} · по всем источникам
+      {%- else %}цены ещё нет{% endif %}</div>
   </div>
 </div>
-<script>
-  (() => { const card = document.querySelector(".avg-stat");
-    card.addEventListener("click", (e) => { const b = e.target.closest("[data-avg]"); if (!b) return;
-      card.querySelectorAll("[data-avg]").forEach((x) => x.setAttribute("aria-checked", x === b));
-      card.querySelector(".value").textContent = b.dataset.avg;
-      if (card.querySelector(".hint").textContent !== "цены ещё нет")
-        card.querySelector(".hint").textContent = b.dataset.hint + " · по дневному минимуму"; }); })();
-</script>
 
 <section class="card panel">
   <div class="panel-head">

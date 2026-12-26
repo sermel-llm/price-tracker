@@ -211,18 +211,11 @@ def test_chart_data_store_lines():
     ]
 
 
-def test_average_prices():
-    from tracker.pricing import average_prices
+def test_market_average():
+    from tracker.pricing import market_average
 
-    def day(iso, price, in_stock=True):
-        return {"date": iso, "price": price, "in_stock": in_stock}
-
-    days = [
-        day("2025-06-01", 300),
-        day("2026-08-01", 200),
-        day("2026-12-20", 100),
-        day("2026-12-21", 1, in_stock=False),
-    ]
-    avg = average_prices(days, date(2026, 12, 26))
-    assert avg == {"all": 20000, "year": 15000, "quarter": 10000}
-    assert average_prices([], date(2026, 12, 26)) == {"all": None, "year": None, "quarter": None}
+    a = source("a.ru", point(3176126, 0), point(None, 1, error="капча"))
+    b = source("b.ru", point(3176126, 48), point(100, 49, suspicious=True))
+    # 31 761,26 ₽ → вверх до 31 762 ₽; данные за 3 дня (30.11–02.12)
+    assert market_average(Item(name="x", sources=[a, b])) == (3176200, 3)
+    assert market_average(Item(name="пусто")) is None
