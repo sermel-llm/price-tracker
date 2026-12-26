@@ -544,3 +544,7 @@ details.archive[open]::details-content { block-size: auto; }
 /* Подсказка графика: появляется и скрывается так же, как окна (зум 95% → 100% и растворение) */
 .chart-tip { opacity: 0; scale: .95; visibility: hidden; transition: opacity .15s ease-out, scale .15s var(--ease-out), visibility .15s; }
 .chart-tip.show { opacity: 1; scale: 1; visibility: visible; }
+/* Наведение на поле ввода: рамка светлеет (как Input в uiarc); в фокусе — синяя рамка, как раньше */
+input:not([type="checkbox"], [type="radio"], [disabled]):hover:not(:focus),
+select:not([disabled]):hover:not(:focus),
+.input-unit:hover input:not([disabled], :focus) { border-color: color-mix(in srgb, var(--border), var(--fg) 30%); }
