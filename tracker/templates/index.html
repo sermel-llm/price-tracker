@@ -32,7 +32,7 @@
   <div class="card stat">
     <div class="label">Источники с ошибкой</div>
     <div class="value {% if stats['errors'] %}text-err{% endif %}">{{ stats["errors"] }}</div>
-    <div class="hint">{% if stats["errors"] %}нужен ручной ввод — товары отмечены красным{% else %}все проверяются или введены вручную{% endif %}</div>
+    <div class="hint">{% if stats["errors"] %}нужен ручной ввод — см. колонку «Ошибки»{% else %}все проверяются или введены вручную{% endif %}</div>
   </div>
   <div class="card stat">
     <div class="label">Последний обход</div>
@@ -88,8 +88,7 @@
             {% set best = best_price(item) %}
             {% set low = all_time_low(item) %}
             {% set errors = item.sources | select("needs_manual") | list | length %}
-            {# Нужен ручной ввод (обход не проходит, цены вручную сегодня нет) — красная метка слева #}
-            <tr data-item="{{ item.id }}" data-name="{{ item.name | lower }}"{% if item.critical or errors %} class="{{ 'critical' if item.critical }}{{ ' needs-manual' if errors }}"{% endif %}>
+            <tr data-item="{{ item.id }}" data-name="{{ item.name | lower }}"{% if item.critical %} class="critical"{% endif %}>
               <td class="sel"><input type="checkbox" data-select value="{{ item.id }}" aria-label="Выбрать «{{ item.name }}»"></td>
               <td><div class="item-cell">
                 {# Миниатюра: с фото — увеличение по клику, без фото — ссылка на карточку #}
