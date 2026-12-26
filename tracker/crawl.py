@@ -200,9 +200,10 @@ def crawl_all(
                 progress.retry_at = time.monotonic() + wait  # таймер в плашке
                 sleep(wait)
             progress.retry_at = None
-            # Claude уже пробовал в первой попытке — повтор только парсером
+            # Повтор бывает только после капчи или пустой страницы: в первой попытке страницы
+            # не было и Claude не вызывался — если теперь парсер не найдёт цену, поможет он
             client.cookies.clear()
-            ok = crawl_source(session, source, client, None, retry=True)
+            ok = crawl_source(session, source, client, llm, retry=True)
             last_hit[source.domain] = time.monotonic()
             progress.results[cell] = "ok" if ok else "err"
             if not ok:

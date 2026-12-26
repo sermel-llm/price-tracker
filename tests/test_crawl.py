@@ -240,3 +240,27 @@ def test_crawl_only_selected_items(session):
     assert session.query(CrawlRun).count() == 0
     assert session.get(Source, 1).prices == []  # SSD не трогали
     assert session.get(Source, 2).prices == []
+
+
+@respx.mock
+def test_retry_after_captcha_uses_claude(session):
+    """Капча → Claude не вызывался; в повторе парсер не нашёл цену — зовём Claude."""
+    from tracker.models import Availability, PricePoint, SourceMethod
+    from tracker.parsers.base import PriceResult
+
+    captcha = "<html><body>Подтвердите, что вы не робот. captcha</body></html>"
+    page = "<html><body><h1>Книга</h1>без цены в разметке</body></html>"
+    respx.get(KNS).mock(
+        side_effect=[httpx.Response(200, text=captcha), httpx.Response(200, text=page)]
+    )
+    respx.get(NIX).respond(403)
+    calls = []
+
+    def claude(url, html):
+        calls.append(url)
+        return PriceResult(regular_price=129900, availability=Availability.IN_STOCK)
+
+    crawl_all(session, llm=claude, sleep=lambda s: None)
+    assert calls == [KNS]
+    point = session.query(PricePoint).filter(PricePoint.effective_price.is_not(None)).one()
+    assert point.method == SourceMethod.LLM and point.effective_price == 129900

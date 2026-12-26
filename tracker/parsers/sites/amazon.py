@@ -15,6 +15,13 @@ _PRICE_BLOCKS = (
     "#corePrice_feature_div .a-offscreen",
     "#corePrice_desktop .a-offscreen",
     "#price_inside_buybox",
+    # Книги: цена выбранного формата (мягкая обложка, Kindle) — в блоке форматов и в buybox
+    "#buybox .a-price .a-offscreen",
+    "#newBuyBoxPrice",
+    "#kindle-price",
+    "#price",
+    "#tmmSwatches .a-button-selected .a-color-price",
+    "#tmmSwatches .a-button-selected .slot-price",
     "#priceblock_ourprice",
     "#priceblock_dealprice",
 )
