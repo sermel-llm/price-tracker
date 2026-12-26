@@ -127,7 +127,7 @@
   </div>
   {% if chart.days %}
     {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки), снизу (от подписей дат) было ровно 16 px: Chart.js добавляет свои ~5 px #}
-    <div style="padding:11px 11px 4px 7px;height:260px"><div class="chart-box"><canvas id="price-chart"></canvas><span class="chart-pulse" hidden></span></div></div>
+    <div style="padding:11px 11px 4px 7px;height:260px"><div class="chart-box"><canvas id="price-chart"></canvas><span class="chart-pulse" hidden></span><div class="chart-tip" hidden></div></div></div>
     {% if chart.stores | length > 1 %}
     {# Линии магазинов: включаются чипами, поверх минимума по рынку #}
     <div class="store-chips" role="radiogroup" aria-label="Линии магазинов">
@@ -249,18 +249,25 @@
           plugins: {
             filler: { propagate: false },
             legend: { display: false },
-            tooltip: {
-              backgroundColor: css("--panel"), borderColor: css("--border"), borderWidth: 1,
-              titleColor: css("--fg"), bodyColor: css("--fg"), padding: 10, cornerRadius: 8,
-              displayColors: false, filter: (c) => c.dataset.label !== "", titleFont: { ...font, weight: "600" }, bodyFont: font,
-              callbacks: {
-                label: (c) => {
-                  if (c.datasetIndex !== 0) return c.parsed.y == null ? null : `${c.dataset.label}: ${rub(c.parsed.y)}`;
-                  const d = chart.days[c.dataIndex];
-                  return `${rub(d.price)} · ${d.store}` + (d.in_stock ? "" : " (нет в наличии)");
-                },
-              },
-            },
+            // Своя HTML-подсказка: строки в порядке линий на графике (сверху вниз), цены — по правому краю
+            tooltip: { enabled: false, external: ({ chart: c, tooltip: t }) => {
+              const box = c.canvas.parentNode.querySelector(".chart-tip");
+              if (!t.opacity || !t.dataPoints?.length) { box.hidden = true; return; }
+              const rows = t.dataPoints.filter((p) => p.dataset.label !== "" && p.parsed.y != null).map((p) => {
+                if (p.datasetIndex === 0) {
+                  const d = chart.days[p.dataIndex];
+                  return { y: p.parsed.y, name: d.store + (d.in_stock ? "" : " (нет в наличии)"), color: line, main: true };
+                }
+                const threshold = p.dataset.label === "порог";
+                return { y: p.parsed.y, name: threshold ? "Порог" : p.dataset.label, color: threshold ? yellow : blue };
+              }).sort((a, b) => b.y - a.y);
+              const esc = (v) => String(v).replace(/[&<>"]/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+              box.innerHTML = `<strong>${esc(t.title[0])}</strong>` + rows.map((r) =>
+                `<i style="background:${r.color}"></i><span>${esc(r.name)}</span><b${r.main ? ' class="main"' : ""}>${rub(r.y)}</b>`).join("");
+              box.hidden = false;
+              const w = box.offsetWidth, x = t.caretX + 14 + w > c.width / devicePixelRatio ? t.caretX - 14 - w : t.caretX + 14;
+              box.style.left = x + "px"; box.style.top = Math.max(0, t.caretY - box.offsetHeight / 2) + "px";
+            } },
           },
           scales: {
             // Вертикальные пунктирные линии по датам подписей оси

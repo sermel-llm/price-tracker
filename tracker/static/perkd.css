@@ -477,3 +477,11 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
   animation: chart-pulse 1.8s ease-out infinite; }
 @keyframes chart-pulse { from { box-shadow: 0 0 0 0 rgb(34 197 94 / .55); } to { box-shadow: 0 0 0 10px rgb(34 197 94 / 0); } }
 @media (prefers-reduced-motion: reduce) { .chart-pulse { animation: none; box-shadow: 0 0 6px #22c55e; } }
+.chart-tip { position: absolute; z-index: 2; pointer-events: none; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 8px;
+  padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / .12);
+  font-size: 12px; white-space: nowrap; color: var(--fg); }
+.chart-tip strong { grid-column: 1 / -1; font-weight: 600; margin-bottom: 2px; }
+.chart-tip i { width: 8px; height: 8px; border-radius: 50%; }
+.chart-tip span { color: var(--muted); }
+.chart-tip b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; }
+.chart-tip b.main { font-weight: 600; }
