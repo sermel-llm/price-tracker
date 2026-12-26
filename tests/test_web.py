@@ -307,7 +307,10 @@ def test_add_source_offers_claude_when_parser_fails(client, monkeypatch):
         r = client.post("/items/1/sources", data={"url": url, "use_llm": "true"})
     assert r.status_code == 200
     page_html = client.get("/items/1").text
-    assert 'title="цену извлекает Claude"' in page_html and format_rub(499000) in page_html
+    assert (
+        'title="Цену извлекает Claude (так настроено у источника)"' in page_html
+        and format_rub(499000) in page_html
+    )
 
 
 def test_settings_shows_claude_status(client):
