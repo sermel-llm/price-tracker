@@ -123,8 +123,8 @@
       <div class="desc" style="margin-top:6px">Самая низкая цена за день среди всех магазинов</div></div>
   </div>
   {% if chart.days %}
-    {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки) было ровно 16 px: Chart.js добавляет свои ~5 px #}
-    <div style="padding:11px 11px 8px 7px;height:260px"><canvas id="price-chart"></canvas></div>
+    {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки), снизу (от подписей дат) было ровно 16 px: Chart.js добавляет свои ~5 px #}
+    <div style="padding:11px 11px 4px 7px;height:260px"><canvas id="price-chart"></canvas></div>
     <div class="panel-foot sub">
       {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёный фон, выше — красный.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
     </div>
