@@ -309,6 +309,7 @@ def archive_items_bulk(
 
 @app.post("/items/{item_id}/archive")
 def archive_item(
+    request: Request,
     session: SessionDep,
     item_id: int,
     on: Annotated[bool, Form()] = False,
@@ -318,7 +319,9 @@ def archive_item(
     item = get_item(session, item_id)
     item.archived = on
     session.commit()
-    return RedirectResponse("/" if back == "home" else f"/items/{item_id}", status_code=303)
+    if back == "home":
+        return home_after_action(request, session)  # с главной — без перезагрузки
+    return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
 @app.post("/sources/{source_id}/archive")

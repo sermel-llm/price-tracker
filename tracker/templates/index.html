@@ -288,6 +288,21 @@
         [{ transform: "none", opacity: 1 }, { transform: "translateY(24px)", opacity: 0 }],
         { duration: 260, easing: "ease-in", fill: "forwards" }).finished));
     }
+    // «Вернуть» из архива — без перезагрузки: товар «прилетает» из раздела «Архив» на своё место в категории
+    document.addEventListener("submit", async (e) => {
+      const form = e.target;
+      if (!form.closest("[data-archive]")) return;
+      e.preventDefault();
+      const from = form.closest("tr").getBoundingClientRect();
+      const id = form.getAttribute("action").match(/\/items\/(\d+)\//)[1];
+      const wasOpen = document.querySelector("details.archive")?.open;
+      await refresh(await act(form.getAttribute("action"), new FormData(form)));
+      const archive = document.querySelector("details.archive");
+      if (archive && wasOpen) archive.open = true;
+      const el = document.querySelector(`[data-item="${id}"]`);
+      flyIn(el, from);
+      el?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+    });
     // Добавление товара или категории без перезагрузки
     document.addEventListener("submit", async (e) => {
       const form = e.target.closest("[data-add-item], [data-add-category]");
