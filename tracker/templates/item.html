@@ -421,7 +421,7 @@
             <div popover id="src-settings-{{ source.id }}" class="popover" style="position-anchor: --src-settings-{{ source.id }}">
               <form method="post" action="/sources/{{ source.id }}/settings">
                 <div class="popover-head"><strong>{{ source.domain }}</strong>
-                  <div class="sub">Валюта влияет на следующие проверки: доллары и евро пересчитываются в рубли по курсу ЦБ.</div></div>
+                  <div class="sub">Действует со следующей проверки. Доллары и евро пересчитываются в рубли по курсу ЦБ.</div></div>
                 <div class="field-label">Валюта цен</div>
                 <div class="segmented three" role="radiogroup" aria-label="Валюта">
                   {% for value, label in (("RUB", "₽ Рубли"), ("USD", "$ Доллары"), ("EUR", "€ Евро")) %}
@@ -433,6 +433,12 @@
                   <label><input type="radio" name="b2b" value="false" {% if not source.b2b %}checked{% endif %}><span>Физлицам</span></label>
                   <label><input type="radio" name="b2b" value="true" {% if source.b2b %}checked{% endif %}><span>Юрлицам</span></label>
                 </div>
+                <div class="field-label">Как проверять цену</div>
+                <div class="segmented two" role="radiogroup" aria-label="Как проверять цену">
+                  <label><input type="radio" name="method" value="parser" {% if source.method != "llm" %}checked{% endif %}><span>Парсер</span></label>
+                  <label><input type="radio" name="method" value="llm" {% if source.method == "llm" %}checked{% endif %}><span>{{ icon("sparkles") }}Claude</span></label>
+                </div>
+                <div class="sub" style="margin-top:-6px">Парсер бесплатный; не найдёт цену — поможет Claude. Claude — каждая проверка расходует дневной лимит.</div>
                 <div class="popover-actions">
                   <button class="btn sm primary" style="order: 3">Сохранить</button>
                   <span class="spacer"></span>
