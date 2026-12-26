@@ -57,6 +57,7 @@ from tracker.pricing import (
     availability_point,
     best_price,
     chart_data,
+    domain_key,
     last_known_point,
     latest_point,
     manual_point_today,
@@ -509,6 +510,7 @@ def item_order(items):
 
 
 templates.env.filters["item_order"] = item_order
+templates.env.filters["domain_order"] = lambda sources: sorted(sources, key=domain_key)
 # Крутится только кнопка, запустившая обход; остальные просто неактивны
 templates.env.globals["crawl_spins"] = lambda key: (
     is_crawl_running() and crawl_module.progress.key == key
