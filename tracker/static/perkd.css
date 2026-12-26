@@ -576,3 +576,5 @@ select:not([disabled]):hover:not(:focus),
 @media (max-width: 800px) { .help-layout { grid-template-columns: 1fr; } .help-toc { position: static; grid-auto-flow: column; overflow-x: auto; } }
 .help .body, .release-body { display: block; }
 .segmented span .icon { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
+.badge.icon-badge { padding: 0 5px; }
+.badge.icon-badge .icon { margin: 0; }
