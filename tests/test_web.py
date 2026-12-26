@@ -799,3 +799,33 @@ def test_item_page_average_and_history(client):
     page = client.get("/items/1").text.replace("\xa0", " ")
     assert "Средняя цена" in page and "за 1 день · цены в наличии" in page
     assert f'id="history-{source.id}"' in page and "капча" in page
+
+
+def test_archive_item_and_source(client):
+    from tracker.models import Availability, PricePoint, Source
+
+    session = next(app.dependency_overrides[get_session]())  # тестовая БД
+    item = session.get(Item, 1)
+    source = Source(url="https://a.ru/1", domain="a.ru")
+    source.prices.append(PricePoint(effective_price=500000, availability=Availability.IN_STOCK))
+    item.sources.append(source)
+    session.commit()
+
+    client.post(f"/sources/{source.id}/archive", data={"on": "true"})
+    session.expire_all()
+    assert source.enabled is False
+    page = client.get("/items/1").text
+    assert "В архиве · 1" in page
+
+    client.post(f"/sources/{source.id}/archive")
+    session.expire_all()
+    assert source.enabled is True
+
+    client.post("/items/1/archive", data={"on": "true"})
+    home = client.get("/").text
+    assert "Архив" in home and "не проверяются, без уведомлений" in home
+    assert "Товар в архиве" in client.get("/items/1").text
+    client.post("/items/archive-bulk", data={"item_ids": ["1"]})
+    client.post("/items/1/archive", data={"back": "home"})
+    session.expire_all()
+    assert session.get(Item, 1).archived is False
