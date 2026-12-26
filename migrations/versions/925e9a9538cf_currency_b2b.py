@@ -46,6 +46,9 @@ def upgrade() -> None:
 
     # ### end Alembic commands ###
 
+    # Amazon (amazon.com), добавленный раньше, — магазин в долларах
+    op.execute("UPDATE source SET currency = 'USD' WHERE domain = 'amazon.com'")
+
 
 def downgrade() -> None:
     """Downgrade schema."""
