@@ -318,7 +318,7 @@ def test_style_assets_are_served(client):
     for path in ("/static/perkd.css", "/static/icons.svg", "/static/fonts/Geist-Variable.woff2"):
         assert client.get(path).status_code == 200, path
     page = client.get("/").text
-    assert "/static/perkd.css" in page and 'href="/static/icons.svg#' in page
+    assert "/static/perkd.css" in page and 'href="/static/icons.svg?v=' in page
 
 
 def test_events_page_and_journal(client):
