@@ -341,9 +341,10 @@
           {% set stale = source.last_error and last and last.method != "manual" %}
           <td class="r num nowrap"><div class="price-cell">
             {% if manual and shown and shown.id == manual.id and not manual.effective_price %}<span class="faint" title="Введено вручную: цена не указана">—</span>
-            {% elif stale %}<s class="faint" title="Устарела: последняя удачная проверка {{ source.last_success_at | local }}">{{ last.effective_price | rub }}</s>
-            {% elif last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
-            {% elif last %}{{ last.regular_price | rub }}
+            {# Устаревшая цена (после ошибки обхода) не показывается — она есть в окне ручного ввода и в истории.
+               Цена до скидки тоже: важна цена, за которую можно купить #}
+            {% elif stale %}
+            {% elif last %}{{ last.effective_price | rub }}
             {% elif manual and not manual.effective_price %}<span class="faint" title="Введено вручную: цена не указана">—</span>
             {% elif not source.last_error %}<span class="faint">—</span>{% endif %}
             {% if editable %}
