@@ -5,9 +5,13 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from tracker.models import Availability
 from tracker.parsers.base import PriceResult
 
+AMAZON_DOMAINS = ("amazon.com", "amazon.de", "amazon.fr", "amazon.it", "amazon.es", "amazon.nl")
+
 # Блок цены основного товара (ниже на странице — цены похожих товаров и аксессуаров)
 _PRICE_BLOCKS = (
     "#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen",
+    # .a-offscreen бывает пустым — тогда цена только в видимом тексте «$39.99»
+    "#corePriceDisplay_desktop_feature_div .priceToPay",
     "#corePrice_feature_div .a-offscreen",
     "#corePrice_desktop .a-offscreen",
     "#price_inside_buybox",
@@ -83,3 +87,23 @@ def parse_amazon(html: str) -> PriceResult | None:
     if basis and basis > price:
         return PriceResult(regular_price=basis, sale_price=price, availability=availability)
     return PriceResult(regular_price=price, availability=availability)
+
+
+def amazon_image(html: str) -> str | None:
+    """Главное фото товара: крупная версия (data-old-hires), иначе самая большая из
+    data-a-dynamic-image, иначе обычный src. og:image у Amazon нет."""
+    import json
+
+    tree = HTMLParser(html)
+    img = tree.css_first("#landingImage") or tree.css_first("#imgBlkFront")
+    if img is None:
+        return None
+    if hires := img.attributes.get("data-old-hires"):
+        return hires
+    try:
+        sizes = json.loads(img.attributes.get("data-a-dynamic-image") or "{}")
+        if sizes:
+            return max(sizes, key=lambda u: sizes[u][0] * sizes[u][1])
+    except (ValueError, TypeError, IndexError):
+        pass
+    return img.attributes.get("src")

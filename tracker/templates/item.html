@@ -332,7 +332,6 @@
           <td>
             <span class="source-name"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
             {% if best and best.source.id == source.id %}<span class="badge ok">Лучшая</span>{% endif %}
-            {% if source.currency != "RUB" %}<span class="badge" title="Цены в {{ currency_names[source.currency] }}, пересчёт в рубли по курсу ЦБ на день проверки">{{ currency_symbols[source.currency] }} {{ source.currency }}</span>{% endif %}
             {% if source.b2b %}<span class="badge" title="Магазин для юрлиц: закупка на компанию">{{ icon("briefcase") }}Юрлица</span>{% endif %}
             {% if source.method == "llm" %}<span class="badge ai" title="цену извлекает Claude">{{ icon("sparkles") }}Claude</span>
             {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}Через Claude</span>{% endif %}</span>
