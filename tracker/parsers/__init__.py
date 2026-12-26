@@ -10,6 +10,11 @@ from tracker.parsers.sites.technov import parse_technov, technov_api_url, techno
 
 SITE_PARSERS = {
     "amazon.com": parse_amazon,
+    "amazon.de": parse_amazon,
+    "amazon.fr": parse_amazon,
+    "amazon.it": parse_amazon,
+    "amazon.es": parse_amazon,
+    "amazon.nl": parse_amazon,
     "germantools.ru": parse_germantools,
     "kns.ru": parse_kns,
     "technov-shop.ru": parse_technov,

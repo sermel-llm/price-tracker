@@ -46,8 +46,12 @@ def upgrade() -> None:
 
     # ### end Alembic commands ###
 
-    # Amazon (amazon.com), добавленный раньше, — магазин в долларах
+    # Amazon, добавленный раньше: amazon.com — в долларах, европейские — в евро
     op.execute("UPDATE source SET currency = 'USD' WHERE domain = 'amazon.com'")
+    op.execute(
+        "UPDATE source SET currency = 'EUR' "
+        "WHERE domain IN ('amazon.de', 'amazon.fr', 'amazon.it', 'amazon.es', 'amazon.nl')"
+    )
 
 
 def downgrade() -> None:

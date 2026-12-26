@@ -878,6 +878,9 @@ def test_amazon_source_in_dollars(client):
     session.expire_all()
     assert (source.currency, source.b2b) == ("RUB", True)
     assert "Юрлица" in client.get("/items/1").text
+    client.post(f"/sources/{source.id}/settings", data={"currency": "EUR"})
+    session.expire_all()
+    assert source.currency == "EUR" and "€ EUR" in client.get("/items/1").text
 
 
 @respx.mock

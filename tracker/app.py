@@ -507,19 +507,20 @@ def format_percent(hundredths: int) -> str:
     return f"{hundredths / 100:g}".replace(".", ",")
 
 
-def format_usd(cents: int) -> str:
-    """12999 → «$129.99», 112999 → «$1,129.99» (как пишут в долларах)."""
-    return f"${cents / 100:,.2f}"
+def format_foreign(cents: int, currency: str) -> str:
+    """12999 → «$129.99» / «€129.99», 112999 → «$1,129.99»."""
+    return f"{fx.SYMBOLS[currency]}{cents / 100:,.2f}"
 
 
 def money(point) -> Markup:
-    """Цена точки: в рублях, а у магазина в долларах — «$129.99 ≈ 12 024 ₽»."""
+    """Цена точки: в рублях, а у магазина в $ или € — «$129.99 ≈ 12 024 ₽»."""
     if point is None or not point.effective_price:
         return Markup("—")
-    if point.currency == "USD" and point.original_price:
-        rate = f"по курсу ЦБ {point.fx_rate:.2f} ₽ за $"
-        usd, rub = format_usd(point.original_price), escape(format_rub(point.effective_price))
-        return Markup(f'<span title="{rate}">{usd} <span class="faint">≈ {rub}</span></span>')
+    if point.currency in ("USD", "EUR") and point.original_price:
+        rate = f"по курсу ЦБ {point.fx_rate:.2f} ₽ за {fx.SYMBOLS[point.currency]}"
+        orig = format_foreign(point.original_price, point.currency)
+        rub = escape(format_rub(point.effective_price))
+        return Markup(f'<span title="{rate}">{orig} <span class="faint">≈ {rub}</span></span>')
     return Markup(escape(format_rub(point.effective_price)))
 
 
@@ -527,13 +528,15 @@ def input_amount(point) -> str:
     """Цена точки для поля ввода — в валюте магазина: «25 990» или «129,99»."""
     if point is None or not point.effective_price:
         return ""
-    if point.currency == "USD" and point.original_price:
+    if point.currency in ("USD", "EUR") and point.original_price:
         whole, cents = divmod(point.original_price, 100)
         return f"{whole:,}".replace(",", " ") + (f",{cents:02d}" if cents else "")
     return f"{point.effective_price // 100:,}".replace(",", " ")
 
 
-templates.env.globals.update(money=money, input_amount=input_amount, currency_symbols=fx.SYMBOLS)
+templates.env.globals.update(
+    money=money, input_amount=input_amount, currency_symbols=fx.SYMBOLS, currency_names=fx.NAMES
+)
 templates.env.filters["percent"] = format_percent
 templates.env.filters["thousands"] = lambda n: f"{n:,}".replace(",", " ")
 templates.env.globals.update(

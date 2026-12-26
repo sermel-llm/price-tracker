@@ -19,8 +19,11 @@ from tracker.parsers.base import PriceResult
 log = logging.getLogger(__name__)
 
 CBR_URL = "https://www.cbr-xml-daily.ru/daily_json.js"
-CURRENCIES = ("RUB", "USD")
-SYMBOLS = {"RUB": "₽", "USD": "$"}
+CURRENCIES = ("RUB", "USD", "EUR")
+SYMBOLS = {"RUB": "₽", "USD": "$", "EUR": "€"}
+NAMES = {"RUB": "рублях", "USD": "долларах", "EUR": "евро"}  # «цены в …»
+# Европейские магазины Amazon — в евро
+_EUR_DOMAINS = {"amazon.de", "amazon.fr", "amazon.it", "amazon.es", "amazon.nl"}
 
 
 class FxError(Exception):
@@ -28,8 +31,10 @@ class FxError(Exception):
 
 
 def currency_for(domain: str) -> str:
-    """Валюта магазина по домену: amazon.com — доллары, остальные — рубли."""
-    return "USD" if domain == "amazon.com" else "RUB"
+    """Валюта по домену: amazon.com — доллары, amazon.de и т. п. — евро, остальные — рубли."""
+    if domain == "amazon.com":
+        return "USD"
+    return "EUR" if domain in _EUR_DOMAINS else "RUB"
 
 
 @dataclass
@@ -117,21 +122,33 @@ def set_manual(session: Session, today: date, usd: float, eur: float | None) -> 
     return row
 
 
-def usd_rate(session: Session, today: date, client: httpx.Client | None = None) -> float:
-    """Курс на сегодня: из базы, а если сегодня ещё не загружали — с сайта ЦБ.
-
-    Сайт недоступен — последний известный курс; курса нет совсем — FxError.
+def rate(session: Session, currency: str, today: date, client: httpx.Client | None = None) -> float:
+    """Курс валюты (рублей за 1 $ или €) на сегодня: из базы, а если сегодня ещё не
+    загружали — с сайта ЦБ. Сайт недоступен — последний известный курс; нет совсем — FxError.
     """
+
+    def pick(row: FxRate | None) -> float | None:
+        if row is None:
+            return None
+        return row.usd if currency == "USD" else row.eur
+
     known = latest(session)
-    if known is not None and known.day >= today:
-        return known.usd
+    if known is not None and known.day >= today and pick(known):
+        return pick(known)
     try:
-        return sync(session, today, client).usd
+        value = pick(sync(session, today, client))
     except FxError:
-        if known is not None:
-            log.warning("курс ЦБ недоступен, беру за %s", known.day)
-            return known.usd
-        raise
+        value = None
+    if value:
+        return value
+    if pick(known):
+        log.warning("курс ЦБ (%s) недоступен, беру за %s", currency, known.day)
+        return pick(known)
+    raise FxError(f"нет курса ЦБ для {currency}: синхронизируйте или введите вручную")
+
+
+def usd_rate(session: Session, today: date, client: httpx.Client | None = None) -> float:
+    return rate(session, "USD", today, client)
 
 
 def to_rub(cents: int | None, rate: float) -> int | None:
@@ -151,21 +168,21 @@ def convert(price: PriceResult, rate: float) -> PriceResult:
 def point_prices(
     session: Session, currency: str, price: PriceResult, today: date
 ) -> dict[str, object]:
-    """Поля точки цены: рубли для минимумов и графика + исходная цена и курс для долларов."""
+    """Поля точки цены: рубли для минимумов и графика + исходная цена и курс для $ и €."""
     fields: dict[str, object] = {
         "regular_price": price.regular_price,
         "sale_price": price.sale_price,
         "effective_price": price.effective_price,
     }
-    if currency == "USD" and price.effective_price:
-        rate = usd_rate(session, today)
-        rub = convert(price, rate)
+    if currency in ("USD", "EUR") and price.effective_price:
+        value = rate(session, currency, today)
+        rub = convert(price, value)
         fields = {
             "regular_price": rub.regular_price,
             "sale_price": rub.sale_price,
             "effective_price": rub.effective_price,
-            "currency": "USD",
+            "currency": currency,
             "original_price": price.effective_price,
-            "fx_rate": rate,
+            "fx_rate": value,
         }
     return fields

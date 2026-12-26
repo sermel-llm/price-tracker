@@ -38,7 +38,12 @@ def test_amazon_parser():
     assert result.availability == Availability.IN_STOCK
     unavailable = PAGE.replace("In Stock", "Currently unavailable.")
     assert parse("https://amazon.com/dp/B0ABCDEF12", unavailable).availability == "out_of_stock"
-    assert usd_cents("$12.5") == 1250 and usd_cents(None) is None
+    assert usd_cents(None) is None and usd_cents("$129") == 12900
+    assert usd_cents("1.299,99 €") == 129999 and usd_cents("49,90\u00a0€") == 4990
+    de = PAGE.replace("$1,129.99", "1.129,99 €").replace("$1,299.00", "1.299,00 €")
+    de = de.replace("In Stock", "Auf Lager")
+    result = parse("https://www.amazon.de/dp/B0ABCDEF12", de)
+    assert (result.sale_price, result.availability) == (112999, "in_stock")
 
 
 def test_amazon_url_is_shortened():
@@ -52,6 +57,7 @@ def test_amazon_url_is_shortened():
 
 def test_currency_by_domain():
     assert fx.currency_for("amazon.com") == "USD" and fx.currency_for("kns.ru") == "RUB"
+    assert fx.currency_for("amazon.de") == "EUR"
 
 
 @respx.mock
@@ -111,3 +117,22 @@ def test_sync_logs_to_journal_not_telegram(session):
         fx.sync(session, date(2026, 12, 27))
     assert "HTTPStatusError" in session.get(AppSettings, 1).fx_error
     assert session.query(NotificationLog).filter_by(kind="fx_error").count() == 1
+
+
+@respx.mock
+def test_eur_prices(session):
+    respx.get(fx.CBR_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "Date": "2026-12-27T11:30:00+03:00",
+                "Valute": {"USD": {"Value": 80.0}, "EUR": {"Value": 90.0}},
+            },
+        )
+    )
+    fields = fx.point_prices(session, "EUR", PriceResult(regular_price=10000), date(2026, 12, 27))
+    assert (fields["effective_price"], fields["currency"], fields["fx_rate"]) == (
+        900000,
+        "EUR",
+        90.0,
+    )
