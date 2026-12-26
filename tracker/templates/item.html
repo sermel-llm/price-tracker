@@ -288,6 +288,10 @@
           },
         },
       });
+      // Подсказка — только пока курсор над графиком
+      priceChart.canvas.addEventListener("mouseleave", () => {
+        priceChart.canvas.parentNode.querySelector(".chart-tip").hidden = true;
+      });
       document.querySelector(".store-chips")?.addEventListener("click", (e) => {
         const chip = e.target.closest("[data-store]"); if (!chip) return;
         // Одновременно — только один магазин: клик по другому чипу переключает, по включённому — выключает
