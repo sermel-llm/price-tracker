@@ -54,11 +54,13 @@ from tracker.notify.messages import plural as messages_plural
 from tracker.parsers.base import parse_price
 from tracker.pricing import (
     all_time_low,
+    availability_point,
     best_price,
     chart_data,
     last_known_point,
     latest_point,
     manual_point_today,
+    needs_manual,
     threshold_price,
 )
 from tracker.rules import previous_price
@@ -145,7 +147,7 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
         "shops": len({s.domain for s in sources}),
         "with_threshold": sum(1 for i in items if threshold_price(i)),
         "below": below,
-        "errors": sum(1 for s in sources if s.last_error),
+        "errors": sum(1 for s in sources if needs_manual(s)),
     }
     context["journal"] = recent_notifications(session, 8)
     return templates.TemplateResponse(request, "index.html", context)
@@ -439,6 +441,8 @@ templates.env.globals.update(
     chart_data=lambda item: chart_data(item, get_settings().timezone),
     latest_point=latest_point,
     manual_point_today=manual_point_today,
+    availability_point=availability_point,
+    needs_manual=needs_manual,
     last_known_point=last_known_point,
     threshold_price=threshold_price,
 )
@@ -450,6 +454,7 @@ AVAILABILITY_LABELS = {
     Availability.UNKNOWN: "наличие неизвестно",
 }
 templates.env.globals["availability_labels"] = AVAILABILITY_LABELS
+templates.env.tests["needs_manual"] = needs_manual
 templates.env.globals["app_version"] = __version__
 templates.env.globals["crawl_running"] = is_crawl_running
 templates.env.globals["plural"] = messages_plural
@@ -665,12 +670,14 @@ def save_manual_price(
 
     Одна на день: повтор заменяет. «Нет в наличии» / «под заказ» — цена видна, но в лучшую
     цену идёт, только если ни в одном магазине товара нет в наличии (как у обхода).
+    Без наличия цену можно не указывать: магазин просто выпадает из лучшей цены на сегодня.
+    Так же правят наличие у цены, которую нашёл Claude, — до следующей проверки.
     """
     source = session.get(Source, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Источник не найден")
-    amount = parse_price(price)
-    if not amount:
+    amount = parse_price(price) if price.strip() else None
+    if price.strip() and not amount or amount is None and availability == Availability.IN_STOCK:
         return render_item(
             request, source.item, manual_error=(source.id, "укажите цену, например 25 990")
         )
