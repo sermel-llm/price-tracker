@@ -121,6 +121,26 @@
       </div>
     </section>
 
+    {# Курс ЦБ: для магазинов в долларах. Синхронизация — раз в день в 12:05 и при проверке долларового магазина #}
+    <section class="card panel" id="fx">
+      <div class="panel-head"><h2>Курс валют ЦБ</h2><span class="spacer"></span>
+        {% if s.fx_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка</span>
+        {% elif fx_rate %}<span class="badge ok">Синхронизирован</span>
+        {% else %}<span class="badge">Не загружен</span>{% endif %}</div>
+      <div class="body">
+        <div class="sub">Нужен для магазинов в долларах: цена пересчитывается в рубли по курсу на день проверки. Обновляется каждый день в 12:05.</div>
+        {{ result(fx_result) }}
+        {% if s.fx_error %}<div class="sub text-err">{{ s.fx_error }}</div>{% endif %}
+        <ul class="list">
+          <li><span>Доллар США</span><span class="num">{{ ("%.2f" % fx_rate.usd).replace(".", ",") ~ " ₽" if fx_rate else "—" }}</span></li>
+          <li><span>Евро</span><span class="num">{{ ("%.2f" % fx_rate.eur).replace(".", ",") ~ " ₽" if fx_rate and fx_rate.eur else "—" }}</span></li>
+          <li><span>Курс на дату</span><span class="num">{{ fx_rate.day.strftime("%d.%m.%Y") if fx_rate else "—" }}</span></li>
+          <li><span>Синхронизация</span><span class="num">{{ s.fx_synced_at | local if s.fx_synced_at else "ещё не было" }}</span></li>
+        </ul>
+        <form method="post" action="/settings/fx-sync"><button class="btn">{{ icon("refresh-cw") }}Синхронизировать</button></form>
+      </div>
+    </section>
+
     <section class="card panel" id="backup">
       <div class="panel-head"><h2>Резервные копии</h2><span class="spacer"></span>
         {% if backup_encrypted %}<span class="badge ok">Шифруются</span>{% else %}<span class="badge err">Без шифрования</span>{% endif %}</div>

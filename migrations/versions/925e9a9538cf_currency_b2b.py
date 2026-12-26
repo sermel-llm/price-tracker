@@ -25,12 +25,17 @@ def upgrade() -> None:
         "fx_rate",
         sa.Column("day", sa.Date(), nullable=False),
         sa.Column("usd", sa.Float(), nullable=False),
+        sa.Column("eur", sa.Float(), nullable=True),
         sa.PrimaryKeyConstraint("day"),
     )
     with op.batch_alter_table("price_point", schema=None) as batch_op:
         batch_op.add_column(sa.Column("currency", sa.String(length=3), nullable=True))
         batch_op.add_column(sa.Column("original_price", sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column("fx_rate", sa.Float(), nullable=True))
+
+    with op.batch_alter_table("app_settings", schema=None) as batch_op:
+        batch_op.add_column(sa.Column("fx_synced_at", sa.DateTime(timezone=True), nullable=True))
+        batch_op.add_column(sa.Column("fx_error", sa.Text(), nullable=True))
 
     with op.batch_alter_table("source", schema=None) as batch_op:
         batch_op.add_column(
@@ -52,6 +57,10 @@ def downgrade() -> None:
         batch_op.drop_column("fx_rate")
         batch_op.drop_column("original_price")
         batch_op.drop_column("currency")
+
+    with op.batch_alter_table("app_settings", schema=None) as batch_op:
+        batch_op.drop_column("fx_error")
+        batch_op.drop_column("fx_synced_at")
 
     op.drop_table("fx_rate")
     # ### end Alembic commands ###

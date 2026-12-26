@@ -878,3 +878,30 @@ def test_amazon_source_in_dollars(client):
     session.expire_all()
     assert (source.currency, source.b2b) == ("RUB", True)
     assert "Юрлица" in client.get("/items/1").text
+
+
+@respx.mock
+def test_fx_card_and_manual_sync(client):
+    import httpx
+
+    from tracker import fx
+
+    page = client.get("/settings").text
+    assert "Курс валют ЦБ" in page and "Не загружен" in page
+    respx.get(fx.CBR_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "Date": "2026-12-27T11:30:00+03:00",
+                "Valute": {"USD": {"Value": 78.2}, "EUR": {"Value": 91.5}},
+            },
+        )
+    )
+    page = client.post("/settings/fx-sync").text
+    assert "Синхронизирован" in page and "78,20 ₽" in page and "91,50 ₽" in page
+    home = client.get("/").text
+    assert "Курс ЦБ синхронизирован" in home and "ждёт отправки" not in home
+    assert "только журнал" in client.get("/events").text
+    respx.get(fx.CBR_URL).mock(return_value=httpx.Response(503))
+    page = client.post("/settings/fx-sync").text
+    assert "badge err" in page and "Ошибка" in page

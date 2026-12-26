@@ -6,6 +6,7 @@
 """
 
 import logging
+from dataclasses import dataclass
 from datetime import date, datetime
 
 import httpx
@@ -31,17 +32,76 @@ def currency_for(domain: str) -> str:
     return "USD" if domain == "amazon.com" else "RUB"
 
 
-def fetch_usd(client: httpx.Client | None = None) -> tuple[date, float]:
-    """Свежий курс ЦБ: (дата курса, рублей за доллар)."""
+@dataclass
+class Rates:
+    day: date  # на какую дату курс ЦБ
+    usd: float  # рублей за доллар
+    eur: float | None  # рублей за евро
+
+
+def fetch_rates(client: httpx.Client | None = None) -> Rates:
+    """Свежий курс ЦБ: доллар и евро."""
     try:
         response = (client or httpx).get(CBR_URL, timeout=10)
         response.raise_for_status()
         data = response.json()
-        usd = data["Valute"]["USD"]
-        day = datetime.fromisoformat(data["Date"]).date()
-        return day, float(usd["Value"]) / float(usd.get("Nominal", 1))
+        valute = data["Valute"]
+
+        def rate(code: str) -> float | None:
+            v = valute.get(code)
+            return float(v["Value"]) / float(v.get("Nominal", 1)) if v else None
+
+        usd = rate("USD")
+        if usd is None:
+            raise KeyError("USD")
+        return Rates(datetime.fromisoformat(data["Date"]).date(), usd, rate("EUR"))
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        raise FxError(f"курс ЦБ не получен: {e}") from e
+        raise FxError(f"курс ЦБ не получен: {type(e).__name__}: {e}") from e
+
+
+def _rub2(value: float) -> str:
+    return f"{value:.2f}".replace(".", ",") + " ₽"
+
+
+def latest(session: Session) -> FxRate | None:
+    return session.scalars(select(FxRate).order_by(FxRate.day.desc()).limit(1)).first()
+
+
+def sync(session: Session, today: date, client: httpx.Client | None = None) -> FxRate:
+    """Загрузить курс ЦБ и сохранить; итог — в настройках и в журнале (не в Telegram).
+
+    Ошибка — FxError (тоже записывается в журнал).
+    """
+    from tracker.models import NotificationLog, NotificationStatus, utcnow
+    from tracker.notify.service import app_settings
+
+    settings = app_settings(session)
+    settings.fx_synced_at = utcnow()
+    try:
+        rates = fetch_rates(client)
+    except FxError as e:
+        settings.fx_error = str(e)
+        session.add(
+            NotificationLog(
+                kind="fx_error",
+                text=f"Курс ЦБ: ошибка синхронизации — {e}",
+                status=NotificationStatus.LOCAL,
+            )
+        )
+        session.flush()
+        raise
+    # ЦБ публикует курс заранее (в пятницу — на субботу–понедельник): считаем его сегодняшним
+    day = max(rates.day, today)
+    row = session.get(FxRate, day) or FxRate(day=day, usd=rates.usd)
+    row.usd, row.eur = rates.usd, rates.eur
+    session.add(row)
+    settings.fx_error = None
+    text = f"Курс ЦБ синхронизирован: $ {_rub2(rates.usd)}"
+    if rates.eur:
+        text += f", € {_rub2(rates.eur)}"
+    session.add(NotificationLog(kind="fx", text=text, status=NotificationStatus.LOCAL))
+    session.flush()
+    return row
 
 
 def usd_rate(session: Session, today: date, client: httpx.Client | None = None) -> float:
@@ -49,23 +109,16 @@ def usd_rate(session: Session, today: date, client: httpx.Client | None = None) 
 
     Сайт недоступен — последний известный курс; курса нет совсем — FxError.
     """
-    latest = session.scalars(select(FxRate).order_by(FxRate.day.desc()).limit(1)).first()
-    if latest is not None and latest.day >= today:
-        return latest.usd
+    known = latest(session)
+    if known is not None and known.day >= today:
+        return known.usd
     try:
-        day, value = fetch_usd(client)
+        return sync(session, today, client).usd
     except FxError:
-        if latest is not None:
-            log.warning("курс ЦБ недоступен, беру за %s", latest.day)
-            return latest.usd
+        if known is not None:
+            log.warning("курс ЦБ недоступен, беру за %s", known.day)
+            return known.usd
         raise
-    # ЦБ публикует курс заранее (в пятницу — на субботу–понедельник): считаем его сегодняшним
-    day = max(day, today)
-    row = session.get(FxRate, day) or FxRate(day=day, usd=value)
-    row.usd = value
-    session.add(row)
-    session.flush()
-    return value
 
 
 def to_rub(cents: int | None, rate: float) -> int | None:

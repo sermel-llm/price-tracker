@@ -190,6 +190,7 @@ class FxRate(Base):
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     usd: Mapped[float] = mapped_column(Float)
+    eur: Mapped[float | None] = mapped_column(Float)
 
 
 class AppSettings(Base):
@@ -210,6 +211,9 @@ class AppSettings(Base):
     heartbeat: Mapped[bool] = mapped_column(Boolean, default=True)
     # Сколько раз в день можно звать Claude, когда парсер не справился
     llm_daily_limit: Mapped[int] = mapped_column(Integer, default=20)
+    # Последняя синхронизация курса ЦБ: когда и с какой ошибкой (пусто — удачно)
+    fx_synced_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    fx_error: Mapped[str | None] = mapped_column(Text)
 
 
 class LlmCall(Base):
@@ -228,6 +232,7 @@ class NotificationStatus(enum.StrEnum):
     PENDING = "pending"  # ждёт отправки (например, тихие часы)
     SENT = "sent"
     FAILED = "failed"  # будет повторена
+    LOCAL = "local"  # только для журнала, в Telegram не отправляется (курс ЦБ)
 
 
 class NotificationLog(Base):

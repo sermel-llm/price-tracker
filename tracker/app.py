@@ -913,8 +913,9 @@ def render_settings(
     import_report=None,
     telegram_result: str | None = None,
     backup_result: str | None = None,
+    fx_result: str | None = None,
 ):
-    context = {"s": settings, "error": error, "saved": saved}
+    context = {"s": settings, "error": error, "saved": saved, "fx_result": fx_result}
     context |= {"import_error": import_error, "import_report": import_report}
     context |= {"telegram_ok": telegram.is_configured(), "telegram_result": telegram_result}
     env = get_settings()
@@ -928,6 +929,7 @@ def render_settings(
         "git_key": backup_module.key_fingerprint(env.backup_ssh_key),
     }
     session = Session.object_session(settings)  # та же сессия, что у запроса
+    context["fx_rate"] = fx.latest(session)
     context |= {
         "llm_available": Extractor(session).available,
         "llm_calls_today": llm.calls_today(session),
@@ -1146,6 +1148,19 @@ def login(
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
+
+
+@app.post("/settings/fx-sync", response_class=HTMLResponse)
+def fx_sync_now(request: Request, session: SessionDep):
+    """Синхронизировать курс ЦБ вручную."""
+    settings = get_app_settings(session)
+    try:
+        fx.sync(session, local_today())
+        result = None
+    except fx.FxError as e:
+        result = f"⚠️ {e}"
+    session.commit()
+    return render_settings(request, settings, fx_result=result or "Курс обновлён.")
 
 
 @app.post("/settings/backup-now", response_class=HTMLResponse)

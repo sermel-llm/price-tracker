@@ -84,3 +84,30 @@ def test_usd_rate_falls_back_to_last_known(session):
     session.add(FxRate(day=date(2026, 12, 20), usd=90.0))
     session.flush()
     assert fx.usd_rate(session, date(2026, 12, 27)) == 90.0
+
+
+@respx.mock
+def test_sync_logs_to_journal_not_telegram(session):
+    from tracker.models import AppSettings, NotificationLog
+
+    session.add(AppSettings(id=1))
+    respx.get(fx.CBR_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "Date": "2026-12-27T11:30:00+03:00",
+                "Valute": {"USD": {"Value": 78.2}, "EUR": {"Value": 91.5}},
+            },
+        )
+    )
+    row = fx.sync(session, date(2026, 12, 27))
+    assert (row.usd, row.eur) == (78.2, 91.5)
+    entry = session.query(NotificationLog).one()
+    assert entry.status == "local" and entry.text == "Курс ЦБ синхронизирован: $ 78,20 ₽, € 91,50 ₽"
+    assert session.get(AppSettings, 1).fx_error is None
+
+    respx.get(fx.CBR_URL).mock(return_value=httpx.Response(500))
+    with pytest.raises(fx.FxError):
+        fx.sync(session, date(2026, 12, 27))
+    assert "HTTPStatusError" in session.get(AppSettings, 1).fx_error
+    assert session.query(NotificationLog).filter_by(kind="fx_error").count() == 1
