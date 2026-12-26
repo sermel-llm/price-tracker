@@ -168,7 +168,7 @@
         {% endif %}
         {% for e in journal %}
           <div><span class="t">{{ e.at | local_time }}</span>
-            <span class="{% if e.kind == 'urgent' %}ok{% elif e.kind == 'problem' %}err{% endif %}">{{ e.text }}{% if e.status != "sent" %} <span class="faint">({{ "ждёт отправки" if e.status == "pending" else "не отправлено" }})</span>{% endif %}</span></div>
+            <span class="{% if e.kind == 'urgent' %}ok{% elif e.kind in ('problem', 'fx_error') %}err{% endif %}">{{ e.text }}{% if e.status in ("pending", "failed") %} <span class="faint">({{ "ждёт отправки" if e.status == "pending" else "не отправлено" }})</span>{% endif %}</span></div>
         {% else %}
           {% if not report %}<div class="faint">Событий пока нет.</div>{% endif %}
         {% endfor %}

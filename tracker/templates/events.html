@@ -28,11 +28,14 @@
           {% if e.kind == "urgent" %}<span class="badge ok">{{ icon("trending-down") }}Минимум</span>
           {% elif e.kind == "problem" %}<span class="badge err">{{ icon("triangle-alert") }}Сбой</span>
           {% elif e.kind == "digest" %}<span class="badge">Сводка</span>
+          {% elif e.kind == "fx" %}<span class="badge">Курс ЦБ</span>
+          {% elif e.kind == "fx_error" %}<span class="badge err">{{ icon("triangle-alert") }}Курс ЦБ</span>
           {% else %}<span class="badge">{{ e.kind | capitalize }}</span>{% endif %}</td>
         <td>{{ e.text }}</td>
         <td class="nowrap">
           {% if e.status == "sent" %}<span class="sub">{{ icon("check") }} отправлено</span>
           {% elif e.status == "pending" %}<span class="sub">{{ icon("clock") }} ждёт</span>
+          {% elif e.status == "local" %}<span class="sub">только журнал</span>
           {% else %}<span class="text-err sub" title="{{ e.error or '' }}">{{ icon("x") }} не отправлено</span>{% endif %}</td>
       </tr>
     {% endfor %}

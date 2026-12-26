@@ -332,6 +332,8 @@
           <td>
             <span class="source-name"><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a>
             {% if best and best.source.id == source.id %}<span class="badge ok">Лучшая</span>{% endif %}
+            {% if source.currency != "RUB" %}<span class="badge" title="Цены в {{ currency_names[source.currency] }}, пересчёт в рубли по курсу ЦБ на день проверки">{{ currency_symbols[source.currency] }} {{ source.currency }}</span>{% endif %}
+            {% if source.b2b %}<span class="badge" title="Магазин для юрлиц: закупка на компанию">{{ icon("briefcase") }}Юрлица</span>{% endif %}
             {% if source.method == "llm" %}<span class="badge ai" title="цену извлекает Claude">{{ icon("sparkles") }}Claude</span>
             {% elif last and last.method == "llm" %}<span class="badge ai" title="парсер не справился, цену нашёл Claude">{{ icon("sparkles") }}Через Claude</span>{% endif %}</span>
             {% if source.last_error %}<div class="sub {{ 'faint' if manual else 'text-err' }}">{{ source.last_error }}</div>
@@ -344,7 +346,7 @@
             {# Устаревшая цена (после ошибки обхода) не показывается — она есть в окне ручного ввода и в истории.
                Цена до скидки тоже: важна цена, за которую можно купить #}
             {% elif stale %}
-            {% elif last %}{{ last.effective_price | rub }}
+            {% elif last %}{{ money(last) }}
             {% elif manual and not manual.effective_price %}<span class="faint" title="Введено вручную: цена не указана">—</span>
             {% elif not source.last_error %}<span class="faint">—</span>{% endif %}
             {% if editable %}
@@ -360,20 +362,21 @@
               <div popover id="manual-{{ source.id }}" class="popover manual-popover" style="position-anchor: --manual-{{ source.id }}">
                 <form method="post" action="/sources/{{ source.id }}/manual">
                   <div class="popover-head"><strong>Цена вручную</strong>
-                    <div class="sub">{% if source.last_error %}Обход {{ source.domain }} не проходит. Цена действует до конца дня.
+                    <div class="sub">{% if source.currency != "RUB" %}Цена в {{ currency_names[source.currency] }}, пересчитается в рубли по курсу ЦБ. {% endif %}{% if source.last_error %}Обход {{ source.domain }} не проходит. Цена действует до конца дня.
                       {%- else %}Поправка действует до следующей проверки, но не дольше конца дня.{% endif %}
                       Без наличия цену можно не указывать.</div></div>
                   {% set known_av = (manual or last_known_point(source)).availability if (manual or last_known_point(source)) else "in_stock" %}
                   {% set known_av = known_av if known_av in ("in_stock", "out_of_stock", "preorder") else "in_stock" %}
                   {# Поле в фокусе сразу при открытии окна — можно печатать новую цену #}
                   <span class="input-unit"><input name="price" inputmode="decimal" data-thousands autofocus onfocus="this.select()"
-                    placeholder="Например, 25 990" aria-label="Цена, ₽" {% if known_av == "in_stock" %}required{% endif %}
+                    {% set sym = currency_symbols[source.currency] %}
+                    placeholder="{{ 'Например, 129,99' if source.currency != 'RUB' else 'Например, 25 990' }}" aria-label="Цена, {{ sym }}" {% if known_av == "in_stock" %}required{% endif %}
                     {% set prefill = manual if manual else (last if not source.last_error else none) %}
-                    value="{{ (prefill.effective_price // 100) | thousands if prefill and prefill.effective_price else '' }}"><span class="unit">₽</span></span>
+                    value="{{ input_amount(prefill) }}"><span class="unit">{{ sym }}</span></span>
                   {# Последняя цена источника в базе: кнопка «копировать» переносит её в поле #}
                   {% set known = last_known_point(source) %}
-                  {% if known %}{% set known_rub = (known.effective_price // 100) | thousands %}
-                  <div class="prev-price"><span title="{{ known.checked_at | local }}">Предыдущая цена: <strong>{{ known_rub }} ₽</strong></span>
+                  {% if known %}{% set known_rub = input_amount(known) %}
+                  <div class="prev-price"><span title="{{ known.checked_at | local }}">Предыдущая цена: <strong>{{ money(known) if known.currency in ("USD", "EUR") else known_rub ~ " ₽" }}</strong></span>
                     <button type="button" class="btn ghost sm icon-only" title="Вставить в поле" aria-label="Вставить предыдущую цену в поле"
                             onclick="const f = this.form.elements.price; f.value = '{{ known_rub }}'; f.focus()">{{ icon("copy") }}</button></div>
                   {% else %}
@@ -414,6 +417,30 @@
           <td class="r nowrap">
             <button type="button" class="btn ghost sm icon-only" data-dialog="history-{{ source.id }}"
                     title="История проверок" aria-label="История проверок {{ source.domain }}">{{ icon("clock") }}</button>
+            <button type="button" class="btn ghost sm icon-only" popovertarget="src-settings-{{ source.id }}"
+                    style="anchor-name: --src-settings-{{ source.id }}" title="Валюта и закупка" aria-label="Настройки источника {{ source.domain }}">{{ icon("settings") }}</button>
+            <div popover id="src-settings-{{ source.id }}" class="popover" style="position-anchor: --src-settings-{{ source.id }}">
+              <form method="post" action="/sources/{{ source.id }}/settings">
+                <div class="popover-head"><strong>{{ source.domain }}</strong>
+                  <div class="sub">Валюта влияет на следующие проверки: доллары и евро пересчитываются в рубли по курсу ЦБ.</div></div>
+                <div class="field-label">Валюта цен</div>
+                <div class="segmented three" role="radiogroup" aria-label="Валюта">
+                  {% for value, label in (("RUB", "₽ Рубли"), ("USD", "$ Доллары"), ("EUR", "€ Евро")) %}
+                  <label><input type="radio" name="currency" value="{{ value }}" {% if source.currency == value %}checked{% endif %}><span>{{ label }}</span></label>
+                  {% endfor %}
+                </div>
+                <div class="field-label">Кому продаёт</div>
+                <div class="segmented two" role="radiogroup" aria-label="Кому продаёт">
+                  <label><input type="radio" name="b2b" value="false" {% if not source.b2b %}checked{% endif %}><span>Физлицам</span></label>
+                  <label><input type="radio" name="b2b" value="true" {% if source.b2b %}checked{% endif %}><span>Юрлицам</span></label>
+                </div>
+                <div class="popover-actions">
+                  <button class="btn sm primary" style="order: 3">Сохранить</button>
+                  <span class="spacer"></span>
+                  <button type="button" class="btn sm ghost" popovertarget="src-settings-{{ source.id }}" popovertargetaction="hide">Отмена</button>
+                </div>
+              </form>
+            </div>
             <form method="post" action="/sources/{{ source.id }}/archive" style="display:inline"><input type="hidden" name="on" value="true">
               <button class="btn ghost sm icon-only" title="В архив: не проверять, история сохранится" aria-label="Источник {{ source.domain }} в архив">{{ icon("archive") }}</button></form>
             <form method="post" action="/sources/{{ source.id }}/delete" style="display:inline"
@@ -430,7 +457,7 @@
         {% set last = latest_point(source) %}
         <tr class="archived" id="source-{{ source.id }}">
           <td><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a></td>
-          <td class="r num nowrap">{{ last.effective_price | rub if last else "—" }}</td>
+          <td class="r num nowrap">{{ money(last) }}</td>
           <td></td>
           <td class="hide-sm sub num nowrap">{{ source.last_success_at | local }}</td>
           <td class="r nowrap">
@@ -466,7 +493,7 @@
             {% if p.error %}
             <td colspan="3" class="sub text-err">{{ icon("triangle-alert") }} {{ p.error }}</td>
             {% else %}
-            <td class="r num nowrap"{% if p.sale_price %} title="Цена со скидкой, без скидки — {{ p.regular_price | rub }}"{% endif %}>{{ p.effective_price | rub if p.effective_price else "—" }}
+            <td class="r num nowrap"{% if p.sale_price %} title="Цена со скидкой, без скидки — {{ p.regular_price | rub }}"{% endif %}>{{ money(p) }}
               {% if p.suspicious %}<span class="badge warn" title="Подозрительный скачок — не учитывается">?</span>{% endif %}</td>
             <td class="nowrap">{{ availability_labels[p.availability] | capitalize }}</td>
             <td class="sub">{{ method_labels.get(p.method, p.method) }}</td>

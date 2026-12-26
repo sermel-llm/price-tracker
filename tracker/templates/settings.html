@@ -53,26 +53,19 @@
       </div>
     </section>
 
-    <section class="card panel" id="github">
-      <div class="panel-head"><h2>GitHub</h2><span class="spacer"></span>
-        {% if not git_remote %}<span class="badge">Не используется</span>
-        {% elif git_status and not git_status.ok %}<span class="badge err">Ошибка</span>
-        {% elif git_status %}<span class="badge ok">Настроен</span>
-        {% else %}<span class="badge">Ещё не отправлялось</span>{% endif %}</div>
+    <section class="card panel" id="backup">
+      <div class="panel-head"><h2>Резервные копии</h2><span class="spacer"></span>
+        {% if backup_encrypted %}<span class="badge ok">Шифруются</span>{% else %}<span class="badge err">Без шифрования</span>{% endif %}</div>
       <div class="body">
-        {% if git_remote %}
-          <div class="sub">Ночная копия (только зашифрованная) отправляется в приватный репозиторий.</div>
-          <ul class="list">
-            <li><span>Репозиторий</span><span class="mono">{{ git_remote }}</span></li>
-            <li><span>Ключ (deploy key)</span><span class="mono">{{ git_key or "не найден" }}</span></li>
-            <li><span>Срок ключа</span><span>бессрочный — SSH-ключи не истекают</span></li>
-            <li><span>Последняя отправка</span><span class="num">{% if git_status and git_status.last_ok_at %}{{ git_status.last_ok_at | local }}{% else %}—{% endif %}</span></li>
+        <div class="sub">Каждую ночь в 03:30 и перед каждым запуском новой версии.
+          {% if not backup_encrypted %}<span class="text-err">Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}</div>
+        {{ result(backup_result) }}
+        {% if backup_files %}
+          <ul class="list scroll">
+            {% for name, size, moment in backup_files %}<li><span class="mono">{{ name }}</span><span class="num nowrap">{{ size }} КБ · {{ moment | local }}</span></li>{% endfor %}
           </ul>
-          {% if git_status and not git_status.ok %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ git_status.error }}</span></div>{% endif %}
-          <div class="sub">Сверить ключ: GitHub → репозиторий → Settings → Deploy keys<br>Отпечаток должен совпадать.</div>
-        {% else %}
-          <div class="sub">Копии хранятся только на сервере. Чтобы отправлять их в приватный репозиторий, задайте TRACKER_BACKUP_GIT_REMOTE и TRACKER_BACKUP_SSH_KEY.</div>
         {% endif %}
+        <form method="post" action="/settings/backup-now"><button class="btn">{{ icon("database") }}Сделать копию сейчас</button></form>
       </div>
     </section>
   </div>
@@ -121,19 +114,66 @@
       </div>
     </section>
 
-    <section class="card panel" id="backup">
-      <div class="panel-head"><h2>Резервные копии</h2><span class="spacer"></span>
-        {% if backup_encrypted %}<span class="badge ok">Шифруются</span>{% else %}<span class="badge err">Без шифрования</span>{% endif %}</div>
+    {# Курс ЦБ: для магазинов в долларах. Синхронизация — раз в день в 12:05 и при проверке долларового магазина #}
+    <section class="card panel" id="fx">
+      <div class="panel-head"><h2>Курс валют ЦБ</h2><span class="spacer"></span>
+        {% if fx_rate and fx_rate.manual %}<span class="badge warn">{{ icon("pencil") }}Введён вручную</span>
+        {% elif s.fx_error %}<span class="badge err">{{ icon("triangle-alert") }}Ошибка</span>
+        {% elif fx_rate %}<span class="badge ok">Синхронизирован</span>
+        {% else %}<span class="badge">Не загружен</span>{% endif %}</div>
       <div class="body">
-        <div class="sub">Каждую ночь в 03:30 и перед каждым запуском новой версии.
-          {% if not backup_encrypted %}<span class="text-err">Копии не шифруются: задайте TRACKER_BACKUP_AGE_RECIPIENT.</span>{% endif %}</div>
-        {{ result(backup_result) }}
-        {% if backup_files %}
-          <ul class="list scroll">
-            {% for name, size, moment in backup_files %}<li><span class="mono">{{ name }}</span><span class="num nowrap">{{ size }} КБ · {{ moment | local }}</span></li>{% endfor %}
+        <div class="sub">Нужен для магазинов в долларах: цена пересчитывается в рубли по курсу на день проверки. Обновляется каждый день в 12:05. Если сайт ЦБ долго недоступен, курс можно ввести вручную.</div>
+        {{ result(fx_result) }}
+        {% if s.fx_error %}<div class="sub text-err">{{ s.fx_error }}</div>{% endif %}
+        <ul class="list">
+          <li><span>Доллар США</span><span class="num">{{ ("%.2f" % fx_rate.usd).replace(".", ",") ~ " ₽" if fx_rate else "—" }}</span></li>
+          <li><span>Евро</span><span class="num">{{ ("%.2f" % fx_rate.eur).replace(".", ",") ~ " ₽" if fx_rate and fx_rate.eur else "—" }}</span></li>
+          <li><span>Курс на дату</span><span class="num">{{ fx_rate.day.strftime("%d.%m.%Y") if fx_rate else "—" }}</span></li>
+          <li><span>Синхронизация</span><span class="num">{{ s.fx_synced_at | local if s.fx_synced_at else "ещё не было" }}</span></li>
+        </ul>
+        <div class="row">
+          <form method="post" action="/settings/fx-sync"><button class="btn">{{ icon("refresh-cw") }}Синхронизировать</button></form>
+          {# Сайт ЦБ долго недоступен: курс можно ввести вручную; первая удачная синхронизация его заменит #}
+          <button type="button" class="btn" popovertarget="fx-manual" style="anchor-name: --fx-manual">{{ icon("pencil") }}Ввести вручную</button>
+          <div popover id="fx-manual" class="popover" style="position-anchor: --fx-manual">
+            <form method="post" action="/settings/fx-manual">
+              <div class="popover-head"><strong>Курс вручную</strong>
+                <div class="sub">Если сайт ЦБ долго недоступен. Курс действует на сегодня и дальше, пока синхронизация снова не пройдёт.</div></div>
+              <div class="popover-row"><span>$ доллар</span><span class="input-unit"><input name="usd" inputmode="decimal" required autofocus
+                placeholder="81,90" value="{{ ('%.2f' % fx_rate.usd).replace('.', ',') if fx_rate else '' }}"><span class="unit">₽</span></span></div>
+              <div class="popover-row"><span>€ евро</span><span class="input-unit"><input name="eur" inputmode="decimal"
+                placeholder="необязательно" value="{{ ('%.2f' % fx_rate.eur).replace('.', ',') if fx_rate and fx_rate.eur else '' }}"><span class="unit">₽</span></span></div>
+              <div class="popover-actions">
+                <button class="btn sm primary" style="order: 3">Сохранить</button>
+                <span class="spacer"></span>
+                <button type="button" class="btn sm ghost" popovertarget="fx-manual" popovertargetaction="hide">Отмена</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card panel" id="github">
+      <div class="panel-head"><h2>GitHub</h2><span class="spacer"></span>
+        {% if not git_remote %}<span class="badge">Не используется</span>
+        {% elif git_status and not git_status.ok %}<span class="badge err">Ошибка</span>
+        {% elif git_status %}<span class="badge ok">Настроен</span>
+        {% else %}<span class="badge">Ещё не отправлялось</span>{% endif %}</div>
+      <div class="body">
+        {% if git_remote %}
+          <div class="sub">Ночная копия (только зашифрованная) отправляется в приватный репозиторий.</div>
+          <ul class="list">
+            <li><span>Репозиторий</span><span class="mono">{{ git_remote }}</span></li>
+            <li><span>Ключ (deploy key)</span><span class="mono">{{ git_key or "не найден" }}</span></li>
+            <li><span>Срок ключа</span><span>бессрочный — SSH-ключи не истекают</span></li>
+            <li><span>Последняя отправка</span><span class="num">{% if git_status and git_status.last_ok_at %}{{ git_status.last_ok_at | local }}{% else %}—{% endif %}</span></li>
           </ul>
+          {% if git_status and not git_status.ok %}<div class="notice err" style="margin:0">{{ icon("triangle-alert") }}<span>{{ git_status.error }}</span></div>{% endif %}
+          <div class="sub">Сверить ключ: GitHub → репозиторий → Settings → Deploy keys<br>Отпечаток должен совпадать.</div>
+        {% else %}
+          <div class="sub">Копии хранятся только на сервере. Чтобы отправлять их в приватный репозиторий, задайте TRACKER_BACKUP_GIT_REMOTE и TRACKER_BACKUP_SSH_KEY.</div>
         {% endif %}
-        <form method="post" action="/settings/backup-now"><button class="btn">{{ icon("database") }}Сделать копию сейчас</button></form>
       </div>
     </section>
 

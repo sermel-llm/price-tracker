@@ -51,6 +51,19 @@ def backup_job() -> None:
             service.flush(session)
 
 
+def fx_job() -> None:
+    """Курс ЦБ на сегодня (публикуется около 11:30 МСК); итог — в журнале."""
+    from tracker import fx
+    from tracker.pricing import local_today
+
+    with SessionLocal() as session:
+        try:
+            fx.sync(session, local_today())
+        except fx.FxError:
+            log.warning("курс ЦБ не синхронизирован")
+        session.commit()
+
+
 def flush_job() -> None:
     with SessionLocal() as session:
         service.flush(session)
@@ -94,6 +107,14 @@ def start(crawl_times: list[str], digest_times: list[str]) -> None:
         backup_job,
         CronTrigger(hour=3, minute=30, timezone=_scheduler.timezone),  # ночью, вне обходов
         id="backup",
+        coalesce=True,
+        misfire_grace_time=6 * 3600,
+        max_instances=1,
+    )
+    _scheduler.add_job(
+        fx_job,
+        CronTrigger(hour=12, minute=5, timezone=_scheduler.timezone),
+        id="fx",
         coalesce=True,
         misfire_grace_time=6 * 3600,
         max_instances=1,

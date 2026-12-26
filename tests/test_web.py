@@ -845,3 +845,79 @@ def test_changelog_and_help_pages(client):
     assert 'href="/changelog"' in client.get("/").text  # версия внизу — ссылка на журнал
     help_page = client.get("/help").text
     assert "Ошибки и ручной ввод" in help_page and 'class="on">Помощь' in help_page
+
+
+@respx.mock
+def test_amazon_source_in_dollars(client):
+    import httpx
+
+    from tracker import fx
+    from tracker.models import PricePoint, Source
+
+    respx.get(fx.CBR_URL).mock(
+        return_value=httpx.Response(
+            200, json={"Date": "2026-12-27T11:30:00+03:00", "Valute": {"USD": {"Value": 100.0}}}
+        )
+    )
+    long = "https://www.amazon.com/Some-SSD/dp/B0ABCDEF12/ref=sr_1_1?th=1"
+    client.post("/items/1/sources", data={"url": long, "manual": "true", "reason": "капча"})
+    session = next(app.dependency_overrides[get_session]())
+    source = session.query(Source).one()
+    assert (source.url, source.currency) == ("https://www.amazon.com/dp/B0ABCDEF12", "USD")
+
+    client.post(
+        f"/sources/{source.id}/manual", data={"price": "129,99", "availability": "in_stock"}
+    )
+    session.expire_all()
+    point = session.query(PricePoint).one()
+    assert (point.original_price, point.effective_price, point.fx_rate) == (12999, 1299900, 100.0)
+    page = client.get("/items/1").text.replace("\xa0", " ")
+    assert "$129.99" in page and "≈ 12 999 ₽" in page and "$ USD" in page
+
+    client.post(f"/sources/{source.id}/settings", data={"currency": "RUB", "b2b": "true"})
+    session.expire_all()
+    assert (source.currency, source.b2b) == ("RUB", True)
+    assert "Юрлица" in client.get("/items/1").text
+    client.post(f"/sources/{source.id}/settings", data={"currency": "EUR"})
+    session.expire_all()
+    assert source.currency == "EUR" and "€ EUR" in client.get("/items/1").text
+
+
+@respx.mock
+def test_fx_card_and_manual_sync(client):
+    import httpx
+
+    from tracker import fx
+
+    page = client.get("/settings").text
+    assert "Курс валют ЦБ" in page and "Не загружен" in page
+    respx.get(fx.CBR_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "Date": "2026-12-27T11:30:00+03:00",
+                "Valute": {"USD": {"Value": 78.2}, "EUR": {"Value": 91.5}},
+            },
+        )
+    )
+    page = client.post("/settings/fx-sync").text
+    assert "Синхронизирован" in page and "78,20 ₽" in page and "91,50 ₽" in page
+    home = client.get("/").text
+    assert "Курс ЦБ синхронизирован" in home and "ждёт отправки" not in home
+    assert "только журнал" in client.get("/events").text
+    respx.get(fx.CBR_URL).mock(return_value=httpx.Response(503))
+    page = client.post("/settings/fx-sync").text
+    assert "badge err" in page and "Ошибка" in page
+
+
+def test_fx_manual_rate(client):
+    from tracker.models import FxRate
+
+    page = client.post("/settings/fx-manual", data={"usd": "абв"}).text
+    assert "Укажите курс" in page
+    page = client.post("/settings/fx-manual", data={"usd": "82,5", "eur": ""}).text
+    assert "Введён вручную" in page and "82,50 ₽" in page
+    session = next(app.dependency_overrides[get_session]())
+    row = session.query(FxRate).one()
+    assert (row.usd, row.eur, row.manual) == (82.5, None, True)
+    assert "Курс введён вручную: $ 82,50 ₽" in client.get("/").text
