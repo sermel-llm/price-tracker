@@ -433,7 +433,7 @@
             {% if p.error %}
             <td colspan="3" class="sub text-err">{{ icon("triangle-alert") }} {{ p.error }}</td>
             {% else %}
-            <td class="r num nowrap">{% if p.sale_price %}<s class="faint">{{ p.regular_price | rub }}</s> {% endif %}{{ p.effective_price | rub if p.effective_price else "—" }}
+            <td class="r num nowrap"{% if p.sale_price %} title="Цена со скидкой, без скидки — {{ p.regular_price | rub }}"{% endif %}>{{ p.effective_price | rub if p.effective_price else "—" }}
               {% if p.suspicious %}<span class="badge warn" title="Подозрительный скачок — не учитывается">?</span>{% endif %}</td>
             <td class="nowrap">{{ availability_labels[p.availability] | capitalize }}</td>
             <td class="sub">{{ method_labels.get(p.method, p.method) }}</td>

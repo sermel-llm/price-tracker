@@ -484,3 +484,4 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .chart-tip b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; }
 .chart-tip b.main { font-weight: 600; }
 .chart-tip[hidden] { display: none; }
+.history-body { overflow-x: hidden; }
