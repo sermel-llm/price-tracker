@@ -129,7 +129,7 @@
     </div>
 
     {# Архив: товары не проверяются и не попадают в уведомления; история цен сохранена #}
-    {% if archived %}
+    <div data-archive>{% if archived %}
     <details class="card panel archive">
       <summary class="panel-head"><h2>{{ icon("archive") }}Архив</h2><span class="count">{{ archived | length }}</span>
         <span class="spacer"></span><span class="sub">не проверяются, без уведомлений</span>{{ icon("chevron-down", "chev") }}</summary>
@@ -147,7 +147,7 @@
         </tbody>
       </table>
     </details>
-    {% endif %}
+    {% endif %}</div>
 
     <form method="post" action="/categories" class="row" data-add-category>
       <input name="name" placeholder="Новая категория, например «Накопители»" required style="width:320px">
@@ -233,8 +233,13 @@
         return location.reload();
       }
       if (e.target.closest("[data-bulk-archive]")) {
-        await post("/items/archive-bulk", selected().map((id) => ["item_ids", id]));
-        return location.reload();
+        // Выбранные товары «смахиваются», остальные плавно занимают их место; раздел «Архив» обновляется
+        const ids = selected();
+        const [html] = await Promise.all([act("/items/archive-bulk", ids.map((id) => ["item_ids", id])),
+          swipeOut(ids.map((id) => document.querySelector(`[data-item="${id}"]`)).filter(Boolean))]);
+        await refresh(html);
+        document.querySelectorAll("[data-select], [data-select-all]").forEach((c) => { c.checked = false; });
+        return refreshBar();
       }
       const bulk = e.target.closest("[data-bulk]");
       if (!bulk) return;
@@ -258,6 +263,7 @@
       document.querySelector(".stats").replaceWith(fresh.querySelector(".stats"));
       const list = document.querySelector("[data-categories]");
       list.replaceWith(fresh.querySelector("[data-categories]"));
+      document.querySelector("[data-archive]").replaceWith(fresh.querySelector("[data-archive]"));
       const added = [];
       for (const el of document.querySelectorAll("[data-item], [data-category]")) {
         const top = before.get(key(el));
@@ -330,8 +336,16 @@
       if (move) {
         const sibling = move.dataset.move === "up" ? section.previousElementSibling : section.nextElementSibling;
         if (!sibling || !sibling.matches("[data-category]")) return;
-        await post(`/categories/${section.dataset.category}/move`, { direction: move.dataset.move });
+        // Сразу на экране (FLIP: обе категории плавно меняются местами), запрос — параллельно
+        const tops = new Map([section, sibling].map((el) => [el, el.getBoundingClientRect().top]));
         if (move.dataset.move === "up") sibling.before(section); else sibling.after(section);
+        if (!reduced()) for (const [el, top] of tops) {
+          const dy = top - el.getBoundingClientRect().top;
+          el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 360, easing: ease });
+        }
+        section.animate([{ boxShadow: "0 0 0 2px var(--accent-soft)" }, { boxShadow: "0 0 0 2px transparent" }], { duration: 900, easing: "ease-out" });
+        move.focus();
+        post(`/categories/${section.dataset.category}/move`, { direction: move.dataset.move });
         const all = [...document.querySelectorAll("[data-category]")];
         all.forEach((s, i) => {
           s.querySelector('[data-move="up"]').disabled = i === 0;
