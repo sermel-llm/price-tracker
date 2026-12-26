@@ -136,3 +136,19 @@ def test_eur_prices(session):
         "EUR",
         90.0,
     )
+
+
+def test_amazon_image_and_visible_price():
+    from tracker.parsers import site_image
+
+    page = """<div id="corePriceDisplay_desktop_feature_div"><span class="priceToPay">
+      <span class="a-offscreen"> </span>
+      <span aria-hidden="true">$<span>39.</span><span>99</span></span>
+      </span></div>
+      <img id="landingImage" src="https://m.media-amazon.com/images/I/x._SX300_.jpg"
+           data-old-hires="https://m.media-amazon.com/images/I/x._SL1500_.jpg">"""
+    assert parse("https://www.amazon.com/dp/B09B8V1LZ3", page).regular_price == 3999
+    url = site_image("https://www.amazon.com/dp/B09B8V1LZ3", page)
+    assert url == "https://m.media-amazon.com/images/I/x._SL1500_.jpg"
+    dynamic = '<img id="landingImage" data-a-dynamic-image=\'{"https://a/s.jpg":[100,100],"https://a/l.jpg":[900,900]}\'>'
+    assert site_image("https://www.amazon.de/dp/B09B8V1LZ3", dynamic) == "https://a/l.jpg"
