@@ -528,7 +528,7 @@ def test_crawl_status(client):
 def test_rename_item_and_category(client):
     client.post("/items/1/rename", data={"name": "  SSD 9100 Pro 2TB "})
     client.post("/items/1/rename", data={"name": "   "})  # пустое — без изменений
-    assert "<h1>SSD 9100 Pro 2TB</h1>" in client.get("/items/1").text
+    assert '<h1 title="SSD 9100 Pro 2TB">SSD 9100 Pro 2TB</h1>' in client.get("/items/1").text
 
     client.post("/categories", data={"name": "Память"})
     client.post("/categories/1/rename", data={"name": "Память"})  # занято — без изменений
