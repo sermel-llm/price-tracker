@@ -120,8 +120,8 @@ def brand_line(perkd_url: str | None, public_url: str | None) -> str:
 # Дерево сводки: ветки товаров и продолжение ветки категории. Отступ — неразрывные
 # пробелы, чтобы Telegram не схлопывал его; у последнего товара вместо │ — тоже пробел
 BRANCH, LAST, PIPE = "├── ", "└── ", "│"
-INDENT = "\u00a0" * 5
-LAST_PAD = "\u00a0" * 4
+INDENT = "\u00a0" * 6
+LAST_PAD = "\u00a0" * 3
 
 
 def item_url(item: Item, public_url: str | None) -> str | None:
