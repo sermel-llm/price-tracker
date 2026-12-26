@@ -342,14 +342,21 @@ def source_settings(
     source_id: int,
     currency: Annotated[str, Form()] = "RUB",
     b2b: Annotated[bool, Form()] = False,
+    method: Annotated[SourceMethod | None, Form()] = None,
 ):
-    """Валюта магазина (₽ / $) и закупка для юрлиц. Валюта влияет на следующие проверки."""
+    """Валюта магазина, закупка для юрлиц и способ проверки (парсер / Claude).
+
+    Всё влияет на следующие проверки. Парсер: если не найдёт цену, поможет Claude
+    (когда он настроен); Claude: каждая проверка — вызов Claude из дневного лимита.
+    """
     source = session.get(Source, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Источник не найден")
     if currency in fx.CURRENCIES:
         source.currency = currency
     source.b2b = b2b
+    if method in (SourceMethod.PARSER, SourceMethod.LLM):
+        source.method = method
     session.commit()
     return RedirectResponse(f"/items/{source.item_id}#source-{source.id}", status_code=303)
 
