@@ -53,12 +53,15 @@ from tracker.notify import telegram
 from tracker.notify.messages import plural as messages_plural
 from tracker.parsers.base import parse_price
 from tracker.pricing import (
+    AVERAGE_PERIODS,
     all_time_low,
     availability_point,
+    average_prices,
     best_price,
     chart_data,
     last_known_point,
     latest_point,
+    local_today,
     manual_point_today,
     needs_manual,
     threshold_price,
@@ -445,6 +448,8 @@ templates.env.globals.update(
     needs_manual=needs_manual,
     last_known_point=last_known_point,
     threshold_price=threshold_price,
+    average_prices=lambda days: average_prices(days, local_today()),
+    average_periods=AVERAGE_PERIODS,
 )
 
 AVAILABILITY_LABELS = {

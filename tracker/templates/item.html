@@ -6,6 +6,8 @@
 {% set limit = threshold_price(item) %}
 {% set low = all_time_low(item) %}
 {% set prev = previous_price(item) %}
+{% set chart = chart_data(item) %}
+{% set avg = average_prices(chart.days) %}
 <div class="page-head grid4 item-head">
   <div class="head-main">
   {# Картинка товара. С фото: клик — окно с крупным фото и кнопками «Загрузить / Взять из магазина /
@@ -106,17 +108,28 @@
     <div class="value">{{ low.price | rub if low else "—" }}</div>
     <div class="hint">{% if low %}{{ low.point.checked_at | local }} · {{ low.source.domain }}{% else %}за всё время{% endif %}</div>
   </div>
-  <div class="card stat">
-    <div class="label">Порог</div>
-    <div class="value {% if not limit %}faint{% endif %}">{{ limit | rub if limit else "—" }}</div>
-    <div class="hint">
-      {% if item.threshold_type == "percent" %}−{{ item.threshold_value | percent }}% от {{ item.baseline_price | rub }} на момент сохранения
-      {% elif item.threshold_type == "rub" %}задан в рублях
-      {% else %}не задан{% endif %}</div>
+  {# Средняя дневная цена по рынку: переключатель периода прямо в карточке #}
+  <div class="card stat avg-stat">
+    <div class="label">Средняя цена
+      <span class="period-switch" role="radiogroup" aria-label="Период">
+        {% for key, label, _ in average_periods %}
+        <button type="button" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}"
+                data-avg="{{ avg[key] | rub if avg[key] else '—' }}" data-hint="{{ 'за ' ~ label }}">{{ label if not loop.first else "всё" }}</button>
+        {% endfor %}
+      </span></div>
+    <div class="value {% if not avg.all %}faint{% endif %}">{{ avg.all | rub if avg.all else "—" }}</div>
+    <div class="hint">{% if avg.all %}за всё время · по дневному минимуму{% else %}цены ещё нет{% endif %}</div>
   </div>
 </div>
+<script>
+  (() => { const card = document.querySelector(".avg-stat");
+    card.addEventListener("click", (e) => { const b = e.target.closest("[data-avg]"); if (!b) return;
+      card.querySelectorAll("[data-avg]").forEach((x) => x.setAttribute("aria-checked", x === b));
+      card.querySelector(".value").textContent = b.dataset.avg;
+      if (card.querySelector(".hint").textContent !== "цены ещё нет")
+        card.querySelector(".hint").textContent = b.dataset.hint + " · по дневному минимуму"; }); })();
+</script>
 
-{% set chart = chart_data(item) %}
 <section class="card panel">
   <div class="panel-head">
     <div><h2>Минимум по рынку</h2>
@@ -125,6 +138,13 @@
   {% if chart.days %}
     {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки), снизу (от подписей дат) было ровно 16 px: Chart.js добавляет свои ~5 px #}
     <div style="padding:11px 11px 4px 7px;height:260px"><canvas id="price-chart"></canvas></div>
+    {% if chart.stores | length > 1 %}
+    {# Линии магазинов: включаются чипами, поверх минимума по рынку #}
+    <div class="store-chips" role="group" aria-label="Линии магазинов">
+      <span class="sub">Магазины:</span>
+      {% for store in chart.stores %}<button type="button" class="chip" data-store="{{ loop.index }}" aria-pressed="false"><i></i>{{ store.domain }}</button>{% endfor %}
+    </div>
+    {% endif %}
     <div class="panel-foot sub">
       {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёный фон, выше — красный.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
     </div>
@@ -188,31 +208,72 @@
         label, data: price.map(() => y), borderColor: color, borderDash: [4, 4],
         borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, stepped: false,
       });
+      // Свечение линии минимума: тень того же цвета только у неё
+      const glow = {
+        id: "glow",
+        beforeDatasetDraw(c, { index }) {
+          if (!c.data.datasets[index].glow) return;
+          c.ctx.save(); c.ctx.shadowColor = line + "99"; c.ctx.shadowBlur = 10; c.ctx.shadowOffsetY = 3;
+        },
+        afterDatasetDraw(c, { index }) { if (c.data.datasets[index].glow) c.ctx.restore(); },
+      };
+      // Градиент под линией: цвет линии сверху, прозрачный к низу области
+      const under = (c) => {
+        const a = c.chart.chartArea;
+        if (!a) return "transparent";
+        const grad = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
+        grad.addColorStop(0, line + (limit == null ? "38" : "1f")); grad.addColorStop(1, line + "00");
+        return grad;
+      };
       // Ступенчатая линия: цена держится до следующего изменения
       const datasets = [{
         label: "минимум за день", data: price, borderColor: line, borderWidth: 2,
-        stepped: true, fill: false,
+        stepped: true, glow: true, order: 0,
         pointRadius: (c) => (c.dataIndex === price.length - 1 ? 4 : 0),
         pointHoverRadius: 5, pointBorderWidth: 0, pointBackgroundColor: line,
+      }, {
+        // заливка отдельным набором — без свечения и без подсказки
+        label: "", data: price, stepped: true, borderWidth: 0, pointRadius: 0, pointHoverRadius: 0,
+        fill: "start", backgroundColor: under, order: 3,
       }];
       if (limit != null) datasets.push(dashed("порог", limit, green));
+      // Магазины: тонкие линии, скрыты, пока не включён чип
+      const palette = ["#f59e0b", "#06b6d4", "#ec4899", "#84cc16", "#a855f7", "#f97316", "#14b8a6"];
+      const storeSets = chart.stores.map((s, i) => ({
+        label: s.domain, data: s.prices, borderColor: palette[i % palette.length], borderWidth: 1.5,
+        stepped: true, pointRadius: 0, pointHoverRadius: 4, hidden: true, order: 1, spanGaps: false, store: true,
+      }));
+      datasets.push(...storeSets);
+      // Подписи дат прореживаются по длине периода: каждый день → понедельники → 1-е числа → кварталы
+      const dates = chart.days.map((d) => d.date);
+      const n = dates.length;
+      const keep = (iso, i) => {
+        if (n <= 14) return true;
+        const d = new Date(iso + "T00:00:00");
+        if (n <= 90) return d.getDay() === 1;
+        if (n <= 730) return d.getDate() === 1;
+        return d.getDate() === 1 && d.getMonth() % 3 === 0;
+      };
+      const months = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+      const tickLabel = (iso) => n > 90 ? months[+iso.slice(5, 7) - 1] + (iso.slice(5, 7) === "01" ? " " + iso.slice(0, 4) : "") : day(iso);
       const font = { family: "Geist, system-ui, sans-serif", size: 12 };
-      new Chart(document.getElementById("price-chart"), {
+      const priceChart = new Chart(document.getElementById("price-chart"), {
         type: "line",
-        plugins: [zones, inset, frame],
+        plugins: [zones, inset, frame, glow],
         data: { labels: chart.days.map((d) => day(d.date)), datasets },
         options: {
           maintainAspectRatio: false,
           interaction: { mode: "index", intersect: false },
           plugins: {
+            filler: { propagate: false },
             legend: { display: false },
             tooltip: {
               backgroundColor: css("--panel"), borderColor: css("--border"), borderWidth: 1,
               titleColor: css("--fg"), bodyColor: css("--fg"), padding: 10, cornerRadius: 8,
-              displayColors: false, titleFont: { ...font, weight: "600" }, bodyFont: font,
+              displayColors: false, filter: (c) => c.dataset.label !== "", titleFont: { ...font, weight: "600" }, bodyFont: font,
               callbacks: {
                 label: (c) => {
-                  if (c.datasetIndex !== 0) return `${c.dataset.label}: ${rub(c.parsed.y)}`;
+                  if (c.datasetIndex !== 0) return c.parsed.y == null ? null : `${c.dataset.label}: ${rub(c.parsed.y)}`;
                   const d = chart.days[c.dataIndex];
                   return `${rub(d.price)} · ${d.store}` + (d.in_stock ? "" : " (нет в наличии)");
                 },
@@ -224,8 +285,10 @@
             // Первая и последняя точки — в 16 px от краёв рамки, а не на самой границе,
             // Подписи помещаются внутри отступов — без запаса по краям: слева, сверху и справа
             // от рамки одинаковые 16 px (как отступ карточки)
-            x: { afterFit: (s) => { s.paddingLeft = 0; s.paddingRight = 0; }, grid: { color: css("--chart-grid"), drawTicks: false }, border: { display: false, dash: [4, 4] },
-                 ticks: { color: css("--muted"), font, padding: 8, maxRotation: 0, autoSkipPadding: 16 } },
+            x: { afterFit: (s) => { s.paddingLeft = 0; s.paddingRight = 0; },
+                 afterBuildTicks: (s) => { s.ticks = s.ticks.filter((t) => keep(dates[t.value], t.value)); }, grid: { color: css("--chart-grid"), drawTicks: false }, border: { display: false, dash: [4, 4] },
+                 ticks: { color: css("--muted"), font, padding: 8, maxRotation: 0, autoSkipPadding: 16,
+                          callback: (v) => tickLabel(dates[v]) } },
             // Порог всегда в кадре, чтобы были видны обе зоны
             y: { afterFit: (s) => { s.paddingTop = 0; s.paddingBottom = 0; },
                  grid: { color: css("--border"), drawTicks: false,
@@ -236,6 +299,16 @@
           },
         },
       });
+      document.querySelector(".store-chips")?.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-store]"); if (!chip) return;
+        const on = chip.getAttribute("aria-pressed") !== "true";
+        chip.setAttribute("aria-pressed", on);
+        const set = storeSets[chip.dataset.store - 1];
+        set.hidden = !on;
+        priceChart.update();
+      });
+      document.querySelectorAll(".store-chips [data-store]").forEach((chip) => {
+        chip.querySelector("i").style.background = storeSets[chip.dataset.store - 1].borderColor; });
     })();
     </script>
   {% else %}
@@ -338,8 +411,10 @@
             {% else %}<span class="faint">—</span>{% endif %}
           </td>
           <td class="hide-sm sub num nowrap">{{ (manual.checked_at if manual else source.last_success_at) | local }}</td>
-          <td class="r">
-            <form method="post" action="/sources/{{ source.id }}/delete"
+          <td class="r nowrap">
+            <button type="button" class="btn ghost sm icon-only" data-dialog="history-{{ source.id }}"
+                    title="История проверок" aria-label="История проверок {{ source.domain }}">{{ icon("clock") }}</button>
+            <form method="post" action="/sources/{{ source.id }}/delete" style="display:inline"
                   onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
               <button class="btn ghost sm" title="Удалить источник" aria-label="Удалить источник">{{ icon("x") }}</button>
             </form>
@@ -348,6 +423,47 @@
       {% endfor %}
       </tbody>
     </table>
+    {# История проверок источника: все попытки обхода, новые сверху (до 200) #}
+    {% set method_labels = {"parser": "парсер", "llm": "Claude", "manual": "вручную"} %}
+    {% for source in item.sources %}
+    <dialog class="dialog history-dialog" id="history-{{ source.id }}" aria-labelledby="history-{{ source.id }}-title">
+      <div class="dialog-head"><strong id="history-{{ source.id }}-title">История проверок · {{ source.domain }}</strong>
+        <button type="button" class="btn ghost sm icon-only" data-close title="Закрыть" aria-label="Закрыть">{{ icon("x") }}</button></div>
+      <div class="history-body">
+      {% set points = (source.prices | sort(attribute="checked_at", reverse=true))[:200] %}
+      {% if points %}
+      <table>
+        <thead><tr><th>Когда</th><th class="r">Цена</th><th>Наличие</th><th>Способ</th></tr></thead>
+        <tbody>
+        {% for p in points %}
+          <tr>
+            <td class="sub num nowrap">{{ p.checked_at | local }}</td>
+            {% if p.error %}
+            <td colspan="3" class="sub text-err">{{ icon("triangle-alert") }} {{ p.error }}</td>
+            {% else %}
+            <td class="r num nowrap">{% if p.sale_price %}<s class="faint">{{ p.regular_price | rub }}</s> {% endif %}{{ p.effective_price | rub if p.effective_price else "—" }}
+              {% if p.suspicious %}<span class="badge warn" title="Подозрительный скачок — не учитывается">?</span>{% endif %}</td>
+            <td class="nowrap">{{ availability_labels[p.availability] | capitalize }}</td>
+            <td class="sub">{{ method_labels.get(p.method, p.method) }}</td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if source.prices | length > 200 %}<div class="sub" style="padding:8px 0">Показаны последние 200 из {{ source.prices | length }}.</div>{% endif %}
+      {% else %}<div class="empty">Проверок ещё не было.</div>{% endif %}
+      </div>
+    </dialog>
+    {% endfor %}
+    <script>
+      // Окна истории: открыть по кнопке, закрыть крестиком, кликом по фону или Esc
+      document.addEventListener("click", (e) => {
+        const open = e.target.closest("[data-dialog]");
+        if (open) return document.getElementById(open.dataset.dialog).showModal();
+        const dlg = e.target.closest(".history-dialog");
+        if (dlg && (e.target === dlg || e.target.closest("[data-close]"))) dlg.close();
+      });
+    </script>
     <script>
       // Источник добавлен без проверки (?enter=<id>) — сразу открыть окно ручного ввода цены
       (() => {
@@ -438,7 +554,7 @@
             <span class="unit">{{ "%" if kind == "percent" else "₽" }}</span>
           </span>
         </label>
-        <div class="sub">{% if limit %}Уведомлю, когда цена станет {{ limit | rub }} или ниже.{% else %}Порог не задан — сообщу о каждом новом минимуме. Оставьте поле пустым, чтобы убрать порог.{% endif %}</div>
+        <div class="sub">{% if limit %}Уведомлю, когда цена станет {{ limit | rub }} или ниже{% if item.threshold_type == "percent" %} (−{{ item.threshold_value | percent }}% от {{ item.baseline_price | rub }} на момент сохранения){% endif %}.{% else %}Порог не задан — сообщу о каждом новом минимуме. Оставьте поле пустым, чтобы убрать порог.{% endif %}</div>
         <div><button class="btn primary">Сохранить</button></div>
       </form>
       <script>

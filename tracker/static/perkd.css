@@ -460,3 +460,21 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .title-row { gap: 4px; }
 .title-row h1 { margin-right: 6px; }
 .title-row .btn.icon-only { flex: none; }
+
+/* 2.12.0 — карточка товара: средняя цена, линии магазинов, история проверок */
+.avg-stat .label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.period-switch { display: inline-flex; gap: 2px; padding: 2px; background: var(--subtle); border-radius: 6px; }
+.period-switch button { border: 0; background: none; font: inherit; font-size: 11px; padding: 1px 6px; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.period-switch button:hover { color: var(--fg); }
+.period-switch button[aria-checked="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.store-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+  font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.chip i { width: 8px; height: 8px; border-radius: 50%; opacity: .45; transition: opacity .15s; }
+.chip:hover { color: var(--fg); background: var(--subtle); }
+.chip[aria-pressed="true"] { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); }
+.chip[aria-pressed="true"] i { opacity: 1; }
+.history-dialog { width: min(640px, calc(100vw - 32px)); }
+.history-body { max-height: min(70vh, 560px); overflow: auto; padding: 8px 20px 20px; }
+.history-body table { width: 100%; }
+.avg-stat .label, .period-switch button { white-space: nowrap; }

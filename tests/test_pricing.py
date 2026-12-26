@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from tracker.models import Availability, Item, PricePoint, Source, ThresholdType
 from tracker.pricing import (
@@ -82,7 +82,7 @@ def test_daily_minimums_across_stores():
             source("c.ru", at(2500000, 11, availability=OUT)),
         ]
     )
-    days = daily_minimums(item, "Europe/Moscow")
+    days = daily_minimums(item, "Europe/Moscow", today=date(2026, 12, 1))
     assert days == [
         {"date": "2026-11-30", "price": 27500.0, "store": "b.ru", "in_stock": True},
         {"date": "2026-12-01", "price": 27000.0, "store": "a.ru", "in_stock": True},
@@ -91,7 +91,7 @@ def test_daily_minimums_across_stores():
 
 def test_daily_minimum_falls_back_to_out_of_stock():
     item = Item(sources=[source("c.ru", point(2500000, availability=OUT))])
-    [day] = daily_minimums(item, "Europe/Moscow")
+    [day] = daily_minimums(item, "Europe/Moscow", today=date(2026, 11, 30))
     assert (day["price"], day["in_stock"]) == (25000.0, False)
 
 
@@ -102,7 +102,7 @@ def test_chart_data():
         threshold_value=9000,
         sources=[source("a.ru", point(9500, 1), point(10000, 0), point(None, 2, error="капча"))],
     )
-    data = chart_data(item, "Europe/Moscow")
+    data = chart_data(item, "Europe/Moscow", today=date(2026, 11, 30))
     assert data["threshold"] == 90
     assert data["baseline"] == 100
     [day] = data["days"]  # обе точки в один день → минимум 95 ₽
@@ -149,7 +149,7 @@ def test_daily_minimum_carries_previous_day_until_crawl():
         source("xcom-shop.ru", point(3036700, 20)),  # 30.11 20:00 UTC = 23:00 МСК
         source("onlinetrade.ru", point(3200000, 24 + 0, method=SourceMethod.MANUAL)),
     ]
-    days = daily_minimums(item, "Europe/Moscow")
+    days = daily_minimums(item, "Europe/Moscow", today=date(2026, 12, 1))
     assert [(d["date"], d["price"], d["store"]) for d in days] == [
         ("2026-11-30", 30367.0, "xcom-shop.ru"),
         ("2026-12-01", 30367.0, "xcom-shop.ru"),  # вчерашняя цена xcom ещё в силе
@@ -164,7 +164,7 @@ def test_manual_price_is_not_carried_to_next_day():
         source("dns-shop.ru", point(2500000, 0, method=SourceMethod.MANUAL)),
         source("xcom-shop.ru", point(3000000, 24)),
     ]
-    days = daily_minimums(item, "UTC")
+    days = daily_minimums(item, "UTC", today=date(2026, 12, 1))
     assert [(d["date"], d["price"]) for d in days] == [
         ("2026-11-30", 25000.0),
         ("2026-12-01", 30000.0),  # ручная цена дальше дня ввода не действует
@@ -183,3 +183,46 @@ def test_carried_price_survives_days_without_crawl_but_not_errors():
     assert days["2026-11-30"] == (29000.0, "oldi.ru")
     # 05.12: xcom без новых проверок — его цена в силе; oldi после капчи — нет
     assert days["2026-12-05"] == (30000.0, "xcom-shop.ru")
+
+
+def test_line_extends_to_today_while_price_holds():
+    """Проверок не было несколько дней — цена в силе, линия доходит до сегодня."""
+    item = Item(name="SSD", sources=[source("a.ru", point(1000000, 0))])
+    days = daily_minimums(item, "UTC", today=date(2026, 12, 3))
+    assert [(d["date"], d["price"]) for d in days] == [
+        ("2026-11-30", 10000.0),
+        ("2026-12-01", 10000.0),
+        ("2026-12-02", 10000.0),
+        ("2026-12-03", 10000.0),
+    ]
+    # после ошибки обхода цена уже не текущая — линия обрывается
+    item.sources[0].prices.append(point(None, 30, error="капча"))
+    days = daily_minimums(item, "UTC", today=date(2026, 12, 3))
+    assert [d["date"] for d in days] == ["2026-11-30"]
+
+
+def test_chart_data_store_lines():
+    a = source("a.ru", point(1000000, 0), point(900000, 24))
+    b = source("b.ru", point(950000, 24))
+    data = chart_data(Item(name="x", sources=[b, a]), "UTC", today=date(2026, 12, 1))
+    assert [(s["domain"], s["prices"]) for s in data["stores"]] == [
+        ("a.ru", [10000.0, 9000.0]),
+        ("b.ru", [None, 9500.0]),
+    ]
+
+
+def test_average_prices():
+    from tracker.pricing import average_prices
+
+    def day(iso, price, in_stock=True):
+        return {"date": iso, "price": price, "in_stock": in_stock}
+
+    days = [
+        day("2025-06-01", 300),
+        day("2026-08-01", 200),
+        day("2026-12-20", 100),
+        day("2026-12-21", 1, in_stock=False),
+    ]
+    avg = average_prices(days, date(2026, 12, 26))
+    assert avg == {"all": 20000, "year": 15000, "quarter": 10000}
+    assert average_prices([], date(2026, 12, 26)) == {"all": None, "year": None, "quarter": None}

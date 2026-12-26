@@ -780,3 +780,22 @@ def test_claude_price_availability_can_be_corrected(client):
         'title="Введено вручную, действует сегодня">Нет в наличии</span>'
         in client.get("/items/1").text
     )
+
+
+def test_item_page_average_and_history(client):
+    from tracker.models import Availability, PricePoint, Source
+
+    session = next(app.dependency_overrides[get_session]())  # тестовая БД
+    item = session.get(Item, 1)
+    source = Source(url="https://a.ru/1", domain="a.ru")
+    source.prices += [
+        PricePoint(
+            effective_price=1000000, regular_price=1000000, availability=Availability.IN_STOCK
+        ),
+        PricePoint(error="капча"),
+    ]
+    item.sources.append(source)
+    session.commit()
+    page = client.get("/items/1").text.replace("\xa0", " ")
+    assert "Средняя цена" in page and "10 000 ₽" in page
+    assert f'id="history-{source.id}"' in page and "капча" in page
