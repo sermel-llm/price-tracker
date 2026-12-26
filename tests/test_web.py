@@ -905,3 +905,16 @@ def test_fx_card_and_manual_sync(client):
     respx.get(fx.CBR_URL).mock(return_value=httpx.Response(503))
     page = client.post("/settings/fx-sync").text
     assert "badge err" in page and "Ошибка" in page
+
+
+def test_fx_manual_rate(client):
+    from tracker.models import FxRate
+
+    page = client.post("/settings/fx-manual", data={"usd": "абв"}).text
+    assert "Укажите курс" in page
+    page = client.post("/settings/fx-manual", data={"usd": "82,5", "eur": ""}).text
+    assert "Введён вручную" in page and "82,50 ₽" in page
+    session = next(app.dependency_overrides[get_session]())
+    row = session.query(FxRate).one()
+    assert (row.usd, row.eur, row.manual) == (82.5, None, True)
+    assert "Курс введён вручную: $ 82,50 ₽" in client.get("/").text

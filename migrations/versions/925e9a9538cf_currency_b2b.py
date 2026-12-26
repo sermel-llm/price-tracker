@@ -26,6 +26,7 @@ def upgrade() -> None:
         sa.Column("day", sa.Date(), nullable=False),
         sa.Column("usd", sa.Float(), nullable=False),
         sa.Column("eur", sa.Float(), nullable=True),
+        sa.Column("manual", sa.Boolean(), server_default="0", nullable=False),
         sa.PrimaryKeyConstraint("day"),
     )
     with op.batch_alter_table("price_point", schema=None) as batch_op:

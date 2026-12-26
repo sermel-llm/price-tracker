@@ -191,6 +191,8 @@ class FxRate(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     usd: Mapped[float] = mapped_column(Float)
     eur: Mapped[float | None] = mapped_column(Float)
+    # Введён вручную (сайт ЦБ долго недоступен); следующая удачная синхронизация заменит
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class AppSettings(Base):

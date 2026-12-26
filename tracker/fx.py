@@ -93,12 +93,25 @@ def sync(session: Session, today: date, client: httpx.Client | None = None) -> F
     # ЦБ публикует курс заранее (в пятницу — на субботу–понедельник): считаем его сегодняшним
     day = max(rates.day, today)
     row = session.get(FxRate, day) or FxRate(day=day, usd=rates.usd)
-    row.usd, row.eur = rates.usd, rates.eur
+    row.usd, row.eur, row.manual = rates.usd, rates.eur, False
     session.add(row)
     settings.fx_error = None
     text = f"Курс ЦБ синхронизирован: $ {_rub2(rates.usd)}"
     if rates.eur:
         text += f", € {_rub2(rates.eur)}"
+    session.add(NotificationLog(kind="fx", text=text, status=NotificationStatus.LOCAL))
+    session.flush()
+    return row
+
+
+def set_manual(session: Session, today: date, usd: float, eur: float | None) -> FxRate:
+    """Курс, введённый вручную, — на сегодня; запись в журнал."""
+    from tracker.models import NotificationLog, NotificationStatus
+
+    row = session.get(FxRate, today) or FxRate(day=today, usd=usd)
+    row.usd, row.eur, row.manual = usd, eur, True
+    session.add(row)
+    text = f"Курс введён вручную: $ {_rub2(usd)}" + (f", € {_rub2(eur)}" if eur else "")
     session.add(NotificationLog(kind="fx", text=text, status=NotificationStatus.LOCAL))
     session.flush()
     return row

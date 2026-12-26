@@ -1163,6 +1163,23 @@ def fx_sync_now(request: Request, session: SessionDep):
     return render_settings(request, settings, fx_result=result or "Курс обновлён.")
 
 
+@app.post("/settings/fx-manual", response_class=HTMLResponse)
+def fx_manual(
+    request: Request,
+    session: SessionDep,
+    usd: Annotated[str, Form()] = "",
+    eur: Annotated[str, Form()] = "",
+):
+    """Курс вручную — когда сайт ЦБ долго недоступен. Действует, пока не придёт новый курс ЦБ."""
+    settings = get_app_settings(session)
+    usd_value, eur_value = parse_price(usd), parse_price(eur) if eur.strip() else None
+    if not usd_value or usd_value < 100 or (eur.strip() and not eur_value):
+        return render_settings(request, settings, fx_result="⚠️ Укажите курс, например 81,90")
+    fx.set_manual(session, local_today(), usd_value / 100, eur_value / 100 if eur_value else None)
+    session.commit()
+    return render_settings(request, settings, fx_result="Курс сохранён вручную.")
+
+
 @app.post("/settings/backup-now", response_class=HTMLResponse)
 def backup_now(request: Request, session: SessionDep):
     settings = get_app_settings(session)
