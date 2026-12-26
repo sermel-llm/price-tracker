@@ -1,13 +1,15 @@
 """Таблицы базы данных. Все цены хранятся в копейках (целые числа)."""
 
 import enum
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -140,6 +142,10 @@ class Source(Base):
     fail_streak: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text)
     last_success_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    # Валюта цен магазина: RUB или USD (USD пересчитывается в рубли по курсу ЦБ)
+    currency: Mapped[str] = mapped_column(String(3), default="RUB", server_default="RUB")
+    # Магазин продаёт юрлицам (закупка на компанию)
+    b2b: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     item: Mapped[Item] = relationship(back_populates="sources")
     prices: Mapped[list["PricePoint"]] = relationship(
@@ -168,8 +174,22 @@ class PricePoint(Base):
     error: Mapped[str | None] = mapped_column(Text)
     # Подозрительный скачок: не участвует в минимумах
     suspicious: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Цена в валюте магазина (центы) и курс ЦБ на день проверки; цены выше — уже в рублях.
+    # Пусто — магазин в рублях.
+    currency: Mapped[str | None] = mapped_column(String(3))
+    original_price: Mapped[int | None] = mapped_column(Integer)
+    fx_rate: Mapped[float | None] = mapped_column(Float)
 
     source: Mapped[Source] = relationship(back_populates="prices")
+
+
+class FxRate(Base):
+    """Курс ЦБ РФ: сколько рублей за 1 доллар на дату."""
+
+    __tablename__ = "fx_rate"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    usd: Mapped[float] = mapped_column(Float)
 
 
 class AppSettings(Base):

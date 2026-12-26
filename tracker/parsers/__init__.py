@@ -3,11 +3,13 @@ from urllib.parse import urlparse
 
 from tracker.parsers.base import PriceResult
 from tracker.parsers.generic import parse_generic
+from tracker.parsers.sites.amazon import parse_amazon
 from tracker.parsers.sites.germantools import parse_germantools
 from tracker.parsers.sites.kns import parse_kns
 from tracker.parsers.sites.technov import parse_technov, technov_api_url, technov_image
 
 SITE_PARSERS = {
+    "amazon.com": parse_amazon,
     "germantools.ru": parse_germantools,
     "kns.ru": parse_kns,
     "technov-shop.ru": parse_technov,

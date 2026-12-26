@@ -29,7 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import tracker.backup as backup_module
 import tracker.crawl as crawl_module
-from tracker import __version__, auth, changelog, images, llm, scheduler
+from tracker import __version__, auth, changelog, fx, images, llm, scheduler
 from tracker.backup import BackupError, run_backup
 from tracker.check import check_source
 from tracker.crawl import is_running as is_crawl_running
@@ -51,7 +51,7 @@ from tracker.models import (
 from tracker.notify import service as notify_service
 from tracker.notify import telegram
 from tracker.notify.messages import plural as messages_plural
-from tracker.parsers.base import parse_price
+from tracker.parsers.base import PriceResult, parse_price
 from tracker.pricing import (
     all_time_low,
     availability_point,
@@ -60,6 +60,7 @@ from tracker.pricing import (
     domain_key,
     last_known_point,
     latest_point,
+    local_today,
     manual_point_today,
     market_average,
     needs_manual,
@@ -335,6 +336,24 @@ def archive_item(
     return RedirectResponse(f"/items/{item_id}", status_code=303)
 
 
+@app.post("/sources/{source_id}/settings")
+def source_settings(
+    session: SessionDep,
+    source_id: int,
+    currency: Annotated[str, Form()] = "RUB",
+    b2b: Annotated[bool, Form()] = False,
+):
+    """Валюта магазина (₽ / $) и закупка для юрлиц. Валюта влияет на следующие проверки."""
+    source = session.get(Source, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Источник не найден")
+    if currency in fx.CURRENCIES:
+        source.currency = currency
+    source.b2b = b2b
+    session.commit()
+    return RedirectResponse(f"/items/{source.item_id}#source-{source.id}", status_code=303)
+
+
 @app.post("/sources/{source_id}/archive")
 def archive_source(session: SessionDep, source_id: int, on: Annotated[bool, Form()] = False):
     """Источник в архив: не проверяется и не участвует в ценах; история сохраняется."""
@@ -488,6 +507,33 @@ def format_percent(hundredths: int) -> str:
     return f"{hundredths / 100:g}".replace(".", ",")
 
 
+def format_usd(cents: int) -> str:
+    """12999 → «$129.99», 112999 → «$1,129.99» (как пишут в долларах)."""
+    return f"${cents / 100:,.2f}"
+
+
+def money(point) -> Markup:
+    """Цена точки: в рублях, а у магазина в долларах — «$129.99 ≈ 12 024 ₽»."""
+    if point is None or not point.effective_price:
+        return Markup("—")
+    if point.currency == "USD" and point.original_price:
+        rate = f"по курсу ЦБ {point.fx_rate:.2f} ₽ за $"
+        usd, rub = format_usd(point.original_price), escape(format_rub(point.effective_price))
+        return Markup(f'<span title="{rate}">{usd} <span class="faint">≈ {rub}</span></span>')
+    return Markup(escape(format_rub(point.effective_price)))
+
+
+def input_amount(point) -> str:
+    """Цена точки для поля ввода — в валюте магазина: «25 990» или «129,99»."""
+    if point is None or not point.effective_price:
+        return ""
+    if point.currency == "USD" and point.original_price:
+        whole, cents = divmod(point.original_price, 100)
+        return f"{whole:,}".replace(",", " ") + (f",{cents:02d}" if cents else "")
+    return f"{point.effective_price // 100:,}".replace(",", " ")
+
+
+templates.env.globals.update(money=money, input_amount=input_amount, currency_symbols=fx.SYMBOLS)
 templates.env.filters["percent"] = format_percent
 templates.env.filters["thousands"] = lambda n: f"{n:,}".replace(",", " ")
 templates.env.globals.update(
@@ -660,6 +706,7 @@ def add_source(
             item=item,
             url=url,
             domain=domain_of(url),
+            currency=fx.currency_for(domain_of(url)),
             fail_streak=1,
             last_error=reason.strip() or "добавлена без проверки",
         )
@@ -681,25 +728,24 @@ def add_source(
         return render_item(request, item, result.error, url, offer_llm=offer, offer_manual=True)
 
     price = result.price
+    currency = fx.currency_for(domain_of(url))
+    try:
+        prices = fx.point_prices(session, currency, price, local_today())
+    except fx.FxError as e:
+        return render_item(request, item, str(e), url, offer_manual=True)
     source = Source(
         item=item,
         url=url,
         domain=domain_of(url),
+        currency=currency,
         method=result.method,
         last_success_at=utcnow(),
     )
     session.add(
-        PricePoint(
-            source=source,
-            regular_price=price.regular_price,
-            sale_price=price.sale_price,
-            effective_price=price.effective_price,
-            availability=price.availability,
-            method=result.method,
-        )
+        PricePoint(source=source, **prices, availability=price.availability, method=result.method)
     )
     if item.baseline_price is None:
-        item.baseline_price = price.effective_price  # от неё считается порог в %
+        item.baseline_price = prices["effective_price"]  # от неё считается порог в %
     session.commit()
     return RedirectResponse(f"/items/{item_id}", status_code=303)
 
@@ -741,6 +787,13 @@ def save_manual_price(
         return render_item(
             request, source.item, manual_error=(source.id, "укажите цену, например 25 990")
         )
+    # Магазин в долларах: цена вводится в долларах и пересчитывается по курсу ЦБ
+    try:
+        prices = fx.point_prices(
+            session, source.currency, PriceResult(regular_price=amount), local_today()
+        )
+    except fx.FxError as e:
+        return render_item(request, source.item, manual_error=(source.id, str(e)))
     today = manual_point_today(source)
     if today is not None:
         session.delete(today)
@@ -750,8 +803,7 @@ def save_manual_price(
         PricePoint(
             source=source,
             checked_at=utcnow(),
-            regular_price=amount,
-            effective_price=amount,
+            **prices,
             availability=availability,
             method=SourceMethod.MANUAL,
         )

@@ -845,3 +845,36 @@ def test_changelog_and_help_pages(client):
     assert 'href="/changelog"' in client.get("/").text  # версия внизу — ссылка на журнал
     help_page = client.get("/help").text
     assert "Ошибки и ручной ввод" in help_page and 'class="on">Помощь' in help_page
+
+
+@respx.mock
+def test_amazon_source_in_dollars(client):
+    import httpx
+
+    from tracker import fx
+    from tracker.models import PricePoint, Source
+
+    respx.get(fx.CBR_URL).mock(
+        return_value=httpx.Response(
+            200, json={"Date": "2026-12-27T11:30:00+03:00", "Valute": {"USD": {"Value": 100.0}}}
+        )
+    )
+    long = "https://www.amazon.com/Some-SSD/dp/B0ABCDEF12/ref=sr_1_1?th=1"
+    client.post("/items/1/sources", data={"url": long, "manual": "true", "reason": "капча"})
+    session = next(app.dependency_overrides[get_session]())
+    source = session.query(Source).one()
+    assert (source.url, source.currency) == ("https://www.amazon.com/dp/B0ABCDEF12", "USD")
+
+    client.post(
+        f"/sources/{source.id}/manual", data={"price": "129,99", "availability": "in_stock"}
+    )
+    session.expire_all()
+    point = session.query(PricePoint).one()
+    assert (point.original_price, point.effective_price, point.fx_rate) == (12999, 1299900, 100.0)
+    page = client.get("/items/1").text.replace("\xa0", " ")
+    assert "$129.99" in page and "≈ 12 999 ₽" in page and "$ USD" in page
+
+    client.post(f"/sources/{source.id}/settings", data={"currency": "RUB", "b2b": "true"})
+    session.expire_all()
+    assert (source.currency, source.b2b) == ("RUB", True)
+    assert "Юрлица" in client.get("/items/1").text

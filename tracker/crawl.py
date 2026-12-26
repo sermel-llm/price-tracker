@@ -11,10 +11,12 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tracker.check import LlmExtract, check_source
+from tracker import fx
+from tracker.check import CheckResult, LlmExtract, check_source
 from tracker.fetch import HEADERS
 from tracker.llm import Extractor
 from tracker.models import CrawlRun, PricePoint, Source, utcnow
+from tracker.pricing import local_today
 from tracker.rules import Event, is_suspicious, item_events
 
 log = logging.getLogger(__name__)
@@ -93,11 +95,17 @@ def crawl_source(
     """
     result = check_source(source.url, client, llm, source.method)
     now = utcnow()
+    prices: dict = {}
+    if result.ok:
+        try:
+            prices = fx.point_prices(session, source.currency, result.price, local_today())
+        except fx.FxError as e:
+            result = CheckResult(error=str(e), method=result.method)
     if result.ok:
         price = result.price
         previous = _previous_point(source)
         suspicious = previous is not None and is_suspicious(
-            previous.effective_price, price.effective_price
+            previous.effective_price, prices["effective_price"]
         )
         if previous is not None and previous.suspicious and not suspicious:
             previous.suspicious = False  # две проверки подряд согласны: скачок настоящий
@@ -105,9 +113,7 @@ def crawl_source(
             PricePoint(
                 source=source,
                 checked_at=now,
-                regular_price=price.regular_price,
-                sale_price=price.sale_price,
-                effective_price=price.effective_price,
+                **prices,
                 availability=price.availability,
                 method=result.method,
                 suspicious=suspicious,
@@ -117,7 +123,7 @@ def crawl_source(
         source.last_error = None
         source.last_success_at = now
         if source.item.baseline_price is None:  # товар из импорта: первая цена — базовая
-            source.item.baseline_price = price.effective_price
+            source.item.baseline_price = prices["effective_price"]
     else:
         session.add(
             PricePoint(source=source, checked_at=now, error=result.error, method=result.method)
