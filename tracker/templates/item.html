@@ -428,17 +428,17 @@
                   <label><input type="radio" name="currency" value="{{ value }}" {% if source.currency == value %}checked{% endif %}><span>{{ label }}</span></label>
                   {% endfor %}
                 </div>
-                <div class="field-label">Как проверять цену</div>
-                <div class="segmented two" role="radiogroup" aria-label="Как проверять цену">
-                  <label><input type="radio" name="method" value="parser" {% if source.method != "llm" %}checked{% endif %}><span>Парсер</span></label>
-                  <label><input type="radio" name="method" value="llm" {% if source.method == "llm" %}checked{% endif %}><span>{{ icon("sparkles") }}Claude</span></label>
-                </div>
-                <div class="sub" style="margin:-6px 0 8px">Парсер бесплатный; не найдёт цену — поможет Claude. Claude — каждая проверка расходует дневной лимит.</div>
                 <div class="field-label">Кому продаёт</div>
                 <div class="segmented two" role="radiogroup" aria-label="Кому продаёт">
                   <label><input type="radio" name="b2b" value="false" {% if not source.b2b %}checked{% endif %}><span>Физлицам</span></label>
                   <label><input type="radio" name="b2b" value="true" {% if source.b2b %}checked{% endif %}><span>Юрлицам</span></label>
                 </div>
+                <div class="field-label">Как проверять цену</div>
+                <div class="segmented two" role="radiogroup" aria-label="Как проверять цену">
+                  <label><input type="radio" name="method" value="parser" {% if source.method != "llm" %}checked{% endif %}><span>Парсер</span></label>
+                  <label><input type="radio" name="method" value="llm" {% if source.method == "llm" %}checked{% endif %}><span>{{ icon("sparkles") }}Claude</span></label>
+                </div>
+                <div class="sub" style="margin-top:-6px">Парсер бесплатный; не найдёт цену — поможет Claude. Claude — каждая проверка расходует дневной лимит.</div>
                 <div class="popover-actions">
                   <button class="btn sm primary" style="order: 3">Сохранить</button>
                   <span class="spacer"></span>
