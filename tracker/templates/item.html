@@ -154,6 +154,7 @@
             g.fillRect(a.left, top, a.right - a.left, bottom - top);
           };
           g.save();
+          g.beginPath(); g.roundRect(a.left, a.top, a.right - a.left, a.bottom - a.top, radius); g.clip();
           band(a.top, ly, red, true);
           band(ly, a.bottom, green, false);
           g.restore();
@@ -165,6 +166,18 @@
         afterLayout(c) {
           const x = c.scales.x;
           x._startPixel = x.left + 16; x._endPixel = x.right - 16; x._length = x._endPixel - x._startPixel;
+        },
+      };
+      // Рамка графика со скруглением, как у карточек: границы области видны сразу
+      const radius = parseFloat(css("--radius")) || 8;
+      const frame = {
+        id: "frame",
+        afterDatasetsDraw(c) {
+          const { ctx: g, chartArea: a } = c;
+          g.save();
+          g.strokeStyle = css("--border"); g.lineWidth = 1;
+          g.beginPath(); g.roundRect(a.left + .5, a.top + .5, a.right - a.left - 1, a.bottom - a.top - 1, radius); g.stroke();
+          g.restore();
         },
       };
       const dashed = (label, y, color) => ({
@@ -182,7 +195,7 @@
       const font = { family: "Geist, system-ui, sans-serif", size: 12 };
       new Chart(document.getElementById("price-chart"), {
         type: "line",
-        plugins: [zones, inset],
+        plugins: [zones, inset, frame],
         data: { labels: chart.days.map((d) => day(d.date)), datasets },
         options: {
           maintainAspectRatio: false,
@@ -208,7 +221,8 @@
             x: { grid: { color: css("--chart-grid"), drawTicks: false }, border: { display: false, dash: [4, 4] },
                  ticks: { color: css("--muted"), font, padding: 8, maxRotation: 0, autoSkipPadding: 16 } },
             // Порог всегда в кадре, чтобы были видны обе зоны
-            y: { grid: { color: css("--border") }, border: { display: false }, grace: "8%",
+            y: { grid: { color: css("--border"), drawTicks: false,
+                   lineWidth: (c) => (c.index === 0 || c.index === c.scale.ticks.length - 1 ? 0 : 1) }, border: { display: false }, grace: "8%",
                  suggestedMin: limit == null ? undefined : Math.min(...price, limit),
                  suggestedMax: limit == null ? undefined : Math.max(...price, limit),
                  ticks: { color: css("--muted"), font, padding: 8, maxTicksLimit: 5, callback: rub } },
