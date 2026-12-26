@@ -516,6 +516,8 @@ details.archive:not([open]) > summary { border-bottom: 0; }
   transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s, opacity .15s, scale .1s;
 }
 .btn:active:not([disabled]), .chip:active, button.badge:active, .star-btn:active, .segmented label:active span { scale: .96; }
+/* К кнопке привязано окно (popover): без «вдавливания», иначе окно смещается вслед за кнопкой */
+.btn[popovertarget]:active, [style*="anchor-name"]:active { scale: none; }
 tbody tr { transition: background-color .15s; }
 .btn .icon { transition: rotate .2s var(--ease-out); }
 
