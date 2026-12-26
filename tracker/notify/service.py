@@ -164,17 +164,9 @@ def send_digest(session: Session) -> bool:
         public_url=get_settings().public_url,
     )
     check_claude_token(session)
-    # Напоминание о ручном вводе — отдельным сообщением после сводки, раз в день
-    reminder = messages.manual_reminder(
-        list(items), local_date=f"{now:%d.%m}", public_url=get_settings().public_url
-    )
     if message is None:
-        if reminder is not None:
-            queue(session, "reminder", reminder, quiet_ok=True)
         flush(session)
         return False
     queued = queue(session, "digest", message, quiet_ok=True)
-    if reminder is not None:
-        queue(session, "reminder", reminder, quiet_ok=True)
     flush(session)
     return queued

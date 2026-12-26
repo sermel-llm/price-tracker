@@ -168,10 +168,10 @@ def test_digest_content(session):
     assert (
         "<b>ПК</b>\n"
         "├── <b>SSD</b>\n"
-        "│    https://prices.test/items/1\n"
-        "│    26 000 ₽ 🟢 (уменьшилась на 2 000 ₽)\n"
-        "│    Ниже порога ✅ (26 600 ₽)\n"
-        "│    Минимум за всё время 🔥\n"
+        "│     https://prices.test/items/1\n"
+        "│     26 000 ₽ 🟢 (уменьшилась на 2 000 ₽)\n"
+        "│     Ниже порога ✅ (26 600 ₽)\n"
+        "│     Минимум за всё время 🔥\n"
         "│\n"
         "└── <b>Мышь</b>\n"
         "         https://prices.test/items/2\n"
@@ -310,42 +310,3 @@ def test_previous_price_falls_back_to_last_value(session):
     text = messages.digest([item], utcnow(), "05.12", False, True).text.replace("\xa0", " ")
     assert "28 000 ₽ 🟢 (уменьшилась на 2 000 ₽)" in text
     assert previous_price(make_item(session, [(1000, 0)], name="Один"), utcnow()) is None
-
-
-def test_manual_reminder_lists_errors_critical_first(session):
-    from tracker.models import PricePoint as Point
-    from tracker.models import SourceMethod
-
-    plain = make_item(session, [(5000, 30)], name="Мышь")
-    star = make_item(session, [(9000, 30)], name="Wera", critical=True)
-    fixed = make_item(session, [(7000, 30)], name="Knipex")
-    for item in (plain, star, fixed):
-        item.sources.append(
-            Source(url=f"https://dns.ru/{item.name}", domain="dns.ru", last_error="HTTP 401")
-        )
-    # у Knipex цену сегодня уже ввели вручную — напоминать не о чем
-    fixed.sources[1].prices.append(
-        Point(effective_price=700000, method=SourceMethod.MANUAL, availability=IN)
-    )
-    session.commit()
-    message = messages.manual_reminder(
-        session.query(Item).all(), "26.12", public_url="https://p.test"
-    )
-    assert message.key == "manual:26.12"
-    assert message.text.endswith(
-        '├── ⭐ <b><a href="https://p.test/items/2">Wera</a></b>\n'
-        '└── <b><a href="https://p.test/items/1">Мышь</a></b>'
-    )
-    assert "Knipex" not in message.text
-    assert messages.manual_reminder([fixed], "26.12", None) is None
-
-
-@respx.mock
-def test_send_digest_adds_manual_reminder(session, telegram_on):
-    route = respx.post(API).respond(200, json={"ok": True})
-    item = make_item(session, [(28000, 30), (26000, 0)], name="SSD")
-    item.sources.append(Source(url="https://dns.ru/x", domain="dns.ru", last_error="капча"))
-    session.commit()
-    service.send_digest(session)
-    texts = sent_texts(route)
-    assert "Ежедневная сводка" in texts[0] and "Нужен ручной ввод" in texts[1]

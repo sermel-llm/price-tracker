@@ -120,8 +120,8 @@ def brand_line(perkd_url: str | None, public_url: str | None) -> str:
 # Дерево сводки: ветки товаров и продолжение ветки категории. Отступ — неразрывные
 # пробелы, чтобы Telegram не схлопывал его; у последнего товара вместо │ — тоже пробел
 BRANCH, LAST, PIPE = "├── ", "└── ", "│"
-INDENT = "\u00a0" * 4
-LAST_PAD = "\u00a0" * 5
+INDENT = "\u00a0" * 5
+LAST_PAD = "\u00a0" * 4
 
 
 def item_url(item: Item, public_url: str | None) -> str | None:
@@ -232,25 +232,3 @@ def digest(
     if errors_line:
         parts.append(errors_line)
     return Message("\n\n".join(parts), [], key=key)
-
-
-def manual_reminder(items: list[Item], local_date: str, public_url: str | None) -> Message | None:
-    """Раз в день: товары, у которых обход источника не проходит и цены вручную на сегодня нет.
-    Важные — первыми."""
-    waiting = [i for i in items if any(needs_manual(s) for s in i.sources)]
-    if not waiting:
-        return None
-    waiting.sort(key=lambda i: (not i.critical, i.name.casefold()))
-    rows = []
-    for number, item in enumerate(waiting):
-        star = "⭐ " if item.critical else ""
-        branch = LAST if number == len(waiting) - 1 else BRANCH
-        rows.append(f"{branch}{star}<b>{link(item.name, item_url(item, public_url))}</b>")
-    text = "\n".join(
-        [
-            "✍️ <b>Нужен ручной ввод</b>",
-            "Обход части магазинов не проходит — введите цену или наличие в карточке товара:",
-            *rows,
-        ]
-    )
-    return Message(text, [], key=f"manual:{local_date}")
