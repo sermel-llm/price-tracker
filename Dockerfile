@@ -26,6 +26,8 @@ RUN pip install -r requirements.lock
 
 COPY pyproject.toml alembic.ini ./
 COPY tracker ./tracker
+# Журнал версий для страницы /changelog — внутри пакета, рядом с шаблонами
+COPY CHANGELOG.md ./tracker/CHANGELOG.md
 COPY migrations ./migrations
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN pip install --no-deps . \
