@@ -121,6 +121,7 @@ def brand_line(perkd_url: str | None, public_url: str | None) -> str:
 # пробелы, чтобы Telegram не схлопывал его; у последнего товара вместо │ — тоже пробел
 BRANCH, LAST, PIPE = "├── ", "└── ", "│"
 INDENT = "\u00a0" * 4
+LAST_PAD = "\u00a0" * 3
 
 
 def item_url(item: Item, public_url: str | None) -> str | None:
@@ -187,7 +188,8 @@ def tree(lines: list[DigestLine]) -> list[str]:
     for number, line in enumerate(lines):
         last = number == len(lines) - 1
         out.append(f"{LAST if last else BRANCH}<b>{escape(line.item.name)}</b>")
-        lead = ("\u00a0" if last else PIPE) + INDENT
+        # у последнего товара вместо │ — пробелы той же ширины (│ шире пробела примерно вдвое)
+        lead = (LAST_PAD if last else PIPE) + INDENT
         out += [lead + text for text in line.lines]
         if not last:
             out.append(PIPE)

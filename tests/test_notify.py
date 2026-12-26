@@ -174,8 +174,8 @@ def test_digest_content(session):
         "│    Минимум за всё время 🔥\n"
         "│\n"
         "└── <b>Мышь</b>\n"
-        "     https://prices.test/items/2\n"
-        "     5 000 ₽ ⚪ (не изменилась)"
+        "       https://prices.test/items/2\n"
+        "       5 000 ₽ ⚪ (не изменилась)"
     ) in text
     assert message.buttons == []
     assert "Ошибок" not in text  # ошибок нет — строки нет
@@ -193,10 +193,10 @@ def test_digest_price_rise_and_groups(session):
     text = messages.digest(
         session.query(Item).all(), utcnow(), "01.12", only_changes=False, heartbeat=True
     ).text.replace("\xa0", " ")
-    assert "└── <b>Кабель</b>\n     1 100 ₽ 🔴 (увеличилась на 100 ₽)" in text
+    assert "└── <b>Кабель</b>\n       1 100 ₽ 🔴 (увеличилась на 100 ₽)" in text
     assert "Минимум за всё время" not in text.split("Флешка")[0]
     # Флешка: первая цена только что — наблюдаем, без 🔥
-    assert "└── <b>Флешка</b>\n     2 000 ₽\n     Новый, первые сутки наблюдаем 🆕" in text
+    assert "└── <b>Флешка</b>\n       2 000 ₽\n       Новый, первые сутки наблюдаем 🆕" in text
     assert text.index("<b>ПК</b>") < text.index("<b>Накопители</b>")
 
 
