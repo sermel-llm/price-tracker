@@ -747,6 +747,12 @@ def test_manual_out_of_stock_without_price(client):
     assert "badge err" not in client.get("/").text  # счётчик ошибок снят
     page = client.get("/items/1").text
     assert 'title="Введено вручную, действует сегодня">Нет в наличии</span>' in page
+    assert 'title="Введено вручную: цена не указана">—</span>' in page
+    # «0 ₽» при «Нет в наличии» — то же, что пустая цена
+    client.post(f"/sources/{source_id}/manual", data={"price": "0", "availability": "out_of_stock"})
+    session.expire_all()
+    point = session.query(PricePoint).filter_by(source_id=source_id).one()
+    assert point.effective_price is None
 
 
 def test_claude_price_availability_can_be_corrected(client):

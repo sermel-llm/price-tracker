@@ -718,7 +718,10 @@ def save_manual_price(
     if source is None:
         raise HTTPException(status_code=404, detail="Источник не найден")
     amount = parse_price(price) if price.strip() else None
-    if price.strip() and not amount or amount is None and availability == Availability.IN_STOCK:
+    # «Нет в наличии» / «Под заказ»: цену можно не указывать, «0» — то же, что пусто
+    if not amount and availability != Availability.IN_STOCK:
+        amount = None
+    elif price.strip() and not amount or amount is None:
         return render_item(
             request, source.item, manual_error=(source.id, "укажите цену, например 25 990")
         )
