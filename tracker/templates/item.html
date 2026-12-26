@@ -130,7 +130,7 @@
     <div style="padding:11px 11px 4px 7px;height:260px"><div class="chart-box"><canvas id="price-chart"></canvas><span class="chart-pulse" hidden></span></div></div>
     {% if chart.stores | length > 1 %}
     {# Линии магазинов: включаются чипами, поверх минимума по рынку #}
-    <div class="store-chips" role="group" aria-label="Линии магазинов">
+    <div class="store-chips" role="radiogroup" aria-label="Линии магазинов">
       <span class="sub">Магазины:</span>
       {% for store in chart.stores %}<button type="button" class="chip" data-store="{{ loop.index }}" aria-pressed="false"><i></i>{{ store.domain }}</button>{% endfor %}
     </div>
@@ -217,12 +217,13 @@
       }];
       if (limit != null) datasets.push(dashed("порог", limit, yellow));
       // Магазины: тонкие линии, скрыты, пока не включён чип
-      const palette = ["#f59e0b", "#06b6d4", "#ec4899", "#a855f7", "#f97316", "#14b8a6"];
+      // Линия выбранного магазина — синяя с синим градиентом (виден один магазин за раз)
+      const blue = "#3b82f6";
       const storeSets = chart.stores.map((s, i) => ({
-        label: s.domain, data: s.prices, borderColor: palette[i % palette.length], borderWidth: 1.5,
+        label: s.domain, data: s.prices, borderColor: blue, borderWidth: 1.5,
         stepped: true, pointRadius: 0, pointHoverRadius: 4, hidden: true, order: 1, spanGaps: false, store: true,
         // свой градиент под линией магазина — бледнее, чем у минимума, чтобы не перекрывать его
-        fill: "start", backgroundColor: gradient(palette[i % palette.length], "1f"),
+        fill: "start", backgroundColor: gradient(blue, "2e"),
       }));
       datasets.push(...storeSets);
       // Подписи дат прореживаются по длине периода: каждый день → понедельники → 1-е числа → кварталы
@@ -282,14 +283,15 @@
       });
       document.querySelector(".store-chips")?.addEventListener("click", (e) => {
         const chip = e.target.closest("[data-store]"); if (!chip) return;
+        // Одновременно — только один магазин: клик по другому чипу переключает, по включённому — выключает
         const on = chip.getAttribute("aria-pressed") !== "true";
+        document.querySelectorAll(".store-chips [data-store]").forEach((x) => x.setAttribute("aria-pressed", "false"));
         chip.setAttribute("aria-pressed", on);
-        const set = storeSets[chip.dataset.store - 1];
-        set.hidden = !on;
+        storeSets.forEach((set, i) => { set.hidden = !(on && i === chip.dataset.store - 1); });
         priceChart.update();
       });
       document.querySelectorAll(".store-chips [data-store]").forEach((chip) => {
-        chip.querySelector("i").style.background = storeSets[chip.dataset.store - 1].borderColor; });
+        chip.querySelector("i").style.background = blue; });
     })();
     </script>
   {% else %}
