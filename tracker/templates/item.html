@@ -144,7 +144,7 @@
     <div class="panel-foot sub">
       {% if chart.threshold %}Жёлтый пунктир — порог {{ limit | rub }}.{% else %}Задайте порог — он появится на графике жёлтым пунктиром.{% endif %}
     </div>
-    <script src="/static/chart.umd.min.js"></script>
+    <script src="/static/chart.umd.min.js?v={{ app_version }}"></script>
     <script>
     (() => {
       const chart = {{ chart | tojson }};

@@ -417,7 +417,7 @@ def icon(name: str, cls: str = "") -> Markup:
     """Иконка Lucide из спрайта /static/icons.svg."""
     return Markup(
         f'<svg class="icon {escape(cls)}" aria-hidden="true">'
-        f'<use href="/static/icons.svg#{escape(name)}"></use></svg>'
+        f'<use href="/static/icons.svg?v={__version__}#{escape(name)}"></use></svg>'
     )
 
 

@@ -346,7 +346,7 @@
         star.classList.toggle("on", on);
         star.setAttribute("aria-pressed", String(on));
         star.title = on ? "Важный товар — снять отметку" : "Отметить как важный";
-        star.querySelector("use").setAttribute("href", "/static/icons.svg#" + (on ? "star-filled" : "star"));
+        star.querySelector("use").setAttribute("href", "/static/icons.svg?v={{ app_version }}#" + (on ? "star-filled" : "star"));
         row.classList.toggle("critical", on);
         // Важные — сверху категории по алфавиту, остальные — в порядке добавления (как на сервере)
         const tbody = row.parentElement;
