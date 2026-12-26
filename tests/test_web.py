@@ -835,3 +835,13 @@ def test_archive_item_and_source(client):
     client.post("/items/1/archive", data={"back": "home"})
     session.expire_all()
     assert session.get(Item, 1).archived is False
+
+
+def test_changelog_and_help_pages(client):
+    from tracker import __version__
+
+    page = client.get("/changelog").text
+    assert f'id="v{__version__}"' in page and "установлена" in page
+    assert 'href="/changelog"' in client.get("/").text  # версия внизу — ссылка на журнал
+    help_page = client.get("/help").text
+    assert "Ошибки и ручной ввод" in help_page and 'class="on">Помощь' in help_page

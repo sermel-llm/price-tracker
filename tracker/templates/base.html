@@ -17,6 +17,7 @@
       <a href="/" {% if path == "/" or path.startswith("/items") %}class="on"{% endif %}>Товары</a>
       <a href="/events" {% if path == "/events" %}class="on"{% endif %}>События</a>
       <a href="/settings" {% if path == "/settings" %}class="on"{% endif %}>Настройки</a>
+      <a href="/help" {% if path == "/help" %}class="on"{% endif %}>Помощь</a>
     </nav>
     <span class="spacer"></span>
     {% set nc, nd = next_runs() %}
@@ -64,7 +65,7 @@
     <img alt="">
     <div class="dialog-actions"></div>
   </dialog>
-  <footer class="foot"><span>price-tracker {{ app_version }}</span><span>·</span><span>AGPL-3.0</span></footer>
+  <footer class="foot"><a href="/changelog" title="Журнал версий: что нового">price-tracker {{ app_version }}</a><span>·</span><span>AGPL-3.0</span></footer>
   <script>
   // Поля цены (data-thousands): пробелы между разрядами прямо при вводе — 99999 → 99 999.
   // Курсор остаётся после той же цифры; копейки — после запятой (не больше двух).

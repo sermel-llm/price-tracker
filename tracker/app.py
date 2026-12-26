@@ -29,7 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import tracker.backup as backup_module
 import tracker.crawl as crawl_module
-from tracker import __version__, auth, images, llm, scheduler
+from tracker import __version__, auth, changelog, images, llm, scheduler
 from tracker.backup import BackupError, run_backup
 from tracker.check import check_source
 from tracker.crawl import is_running as is_crawl_running
@@ -199,6 +199,17 @@ def recent_notifications(session: Session, limit: int) -> list[dict]:
         }
         for row in rows
     ]
+
+
+@app.get("/changelog", response_class=HTMLResponse)
+def changelog_page(request: Request):
+    """Журнал версий — из CHANGELOG.md; открывается по клику на версию внизу страницы."""
+    return templates.TemplateResponse(request, "changelog.html", {"releases": changelog.releases()})
+
+
+@app.get("/help", response_class=HTMLResponse)
+def help_page(request: Request):
+    return templates.TemplateResponse(request, "help.html", {})
 
 
 @app.get("/events", response_class=HTMLResponse)

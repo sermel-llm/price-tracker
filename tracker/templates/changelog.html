@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Журнал версий{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="crumbs"><a href="/">price-tracker</a> / журнал версий</div><h1>Журнал версий</h1>
+    <div class="desc">Что менялось от версии к версии. Сейчас установлена {{ app_version }}.</div></div>
+</div>
+{% if releases %}
+<div class="releases">
+{% for r in releases %}
+  <section class="card panel release{% if r.version == app_version %} current{% endif %}" id="v{{ r.version }}">
+    <div class="panel-head"><h2><a href="#v{{ r.version }}">{{ r.version }}</a></h2>
+      {% if r.version == app_version %}<span class="badge ok">установлена</span>{% endif %}
+      {% if r.note %}<span class="sub">{{ r.note }}</span>{% endif %}</div>
+    <div class="body release-body">
+      {% for p in r.text %}<p>{{ p }}</p>{% endfor %}
+      {% for s in r.sections %}
+        {% if s.name %}<h3>{{ s.name }}</h3>{% endif %}
+        <ul>{% for item in s.items %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endfor %}
+    </div>
+  </section>
+{% endfor %}
+</div>
+{% else %}
+<section class="card panel"><div class="empty">Журнал версий не найден.</div></section>
+{% endif %}
+{% endblock %}
