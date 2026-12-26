@@ -80,3 +80,16 @@ def test_not_configured(not_configured):
 
 def test_escape():
     assert telegram.escape("SSD <1TB> & co") == "SSD &lt;1TB&gt; &amp; co"
+
+
+def test_split_keeps_categories_whole():
+    from tracker.notify.telegram import MAX_LENGTH, split_text
+
+    block = "<b>Кат</b>\n" + "\n".join(f"├── товар {n}" for n in range(150))
+    assert len(block) < MAX_LENGTH < len(block) * 3
+    parts = split_text("\n\n".join([block, block, block]))
+    assert parts == [block + "\n\n" + block, block] or all(
+        p.startswith("<b>Кат</b>") for p in parts
+    )
+    assert all(len(p) <= MAX_LENGTH for p in parts)
+    assert all(p.startswith("<b>Кат</b>") for p in parts)  # не режем посреди категории

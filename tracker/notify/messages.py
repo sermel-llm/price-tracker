@@ -6,8 +6,8 @@ from datetime import date, datetime, timedelta
 
 from tracker.models import Availability, Item, Source
 from tracker.notify.telegram import escape
-from tracker.pricing import best_price, threshold_price
-from tracker.rules import Event, _aware, _good, history_min, previous_price
+from tracker.pricing import best_price, needs_manual, threshold_price
+from tracker.rules import Event, history_min, observing, previous_price
 
 Buttons = list[tuple[str, str]]
 
@@ -117,51 +117,83 @@ def brand_line(perkd_url: str | None, public_url: str | None) -> str:
     return f"🟩 {link('perkd', perkd_url)} / {link('price-tracker', public_url)}"
 
 
-def _first_seen(item: Item) -> datetime | None:
-    moments = [_aware(p.checked_at) for s in item.sources for p in s.prices if _good(p)]
-    return min(moments, default=None)
+# Дерево сводки: ветки товаров и продолжение ветки категории. Отступ — неразрывные
+# пробелы, чтобы Telegram не схлопывал его; у последнего товара вместо │ — тоже пробел
+BRANCH, LAST, PIPE = "├── ", "└── ", "│"
+INDENT = "\u00a0" * 6
+LAST_PAD = "\u00a0" * 3
+
+
+def item_url(item: Item, public_url: str | None) -> str | None:
+    return f"{public_url.rstrip('/')}/items/{item.id}" if public_url else None
 
 
 @dataclass
 class DigestLine:
     item: Item
     changed: bool
-    text: str
+    lines: list[str]  # строки под названием: ссылка, цена с динамикой, пояснения
 
 
-def _digest_line(item: Item, now: datetime) -> DigestLine | None:
+def _trend(price: int, before: int | None) -> str:
+    """«🟢 (уменьшилась на 500 ₽)» — сначала значок, в скобках — полная информация."""
+    if not before:
+        return ""
+    if price < before:
+        return f" 🟢 (уменьшилась на {rub(before - price)})"
+    if price > before:
+        return f" 🔴 (увеличилась на {rub(price - before)})"
+    return " ⚪ (не изменилась)"
+
+
+def _digest_line(item: Item, now: datetime, public_url: str | None) -> DigestLine | None:
     best = best_price(item)
     if best is None:
         return None
     price = best.price
     previous = previous_price(item, now)
-    day_ago, label = (previous[0], "Вчера" if previous[1] else "Ранее") if previous else (None, "")
+    day_ago = previous[0] if previous else None
     all_time = history_min(item, None, now + timedelta(seconds=1))
     limit = threshold_price(item)
+    fresh = observing(item, now)
+    manual = [s.domain for s in item.sources if needs_manual(s)]
 
-    today = f"Сегодня · {rub(price)} · {link(best.source.domain, best.source.url)}"
+    # Сначала текст, потом значок: текст полный, значок лишь дополняет
+    lines = []
+    if url := item_url(item, public_url):
+        lines.append(escape(url))
+    lines.append(rub(price) + _trend(price, day_ago))
+    if fresh:
+        lines.append(f"{escape(fresh[0].upper() + fresh[1:])} 🆕")
+    if manual:
+        lines.append("Нужен ручной ввод ⚠️")  # магазины — в карточке товара
     if best.point.availability != Availability.IN_STOCK:
-        today += " (нет в наличии)"
-    lines = [f"<b>{escape(item.name)}</b>", today]
-    if day_ago and day_ago != price:
-        trend = "🟢" if price < day_ago else "🔴"
-        lines.append(f"{label} · <s>{rub(day_ago)}</s> · {trend} {percent_change(price, day_ago)}")
-    elif day_ago:
-        lines.append(f"{label} · <s>{rub(day_ago)}</s> · без изменений")
-    first = _first_seen(item)
-    if all_time is not None and first is not None:
-        span = history_span((now - first).days)
-        lines.append(f"Ист. мин. · {rub(all_time)} · за {span}")
-    badges = []
-    if all_time is not None and price <= all_time:
-        badges.append("🔥 Минимум за всё время")
-    if limit is not None and price <= limit:
-        badges.append("✅ Ниже порога")
-    if badges:
-        lines += badges
+        lines.append("Нигде нет в наличии 😥")
+    if not fresh:
+        if limit is not None and price <= limit:
+            lines.append(f"Ниже порога ✅ ({rub(limit)})")
+        if all_time is not None and price <= all_time:
+            lines.append("Минимум за всё время 🔥")
 
-    changed = bool(day_ago and day_ago != price) or (limit is not None and price <= limit)
-    return DigestLine(item, changed, "\n".join(lines))
+    changed = not fresh and (
+        bool(day_ago and day_ago != price) or (limit is not None and price <= limit)
+    )
+    return DigestLine(item, changed, lines)
+
+
+def tree(lines: list[DigestLine]) -> list[str]:
+    """Товары категории ветками: ├── название, под ним │ + строки товара с одинаковым
+    отступом; между товарами — пустая строка ветки. У последнего └── только на названии."""
+    out = []
+    for number, line in enumerate(lines):
+        last = number == len(lines) - 1
+        out.append(f"{LAST if last else BRANCH}<b>{escape(line.item.name)}</b>")
+        # у последнего товара вместо │ — пробелы той же ширины (подобрано по виду в Telegram)
+        lead = (LAST_PAD if last else PIPE) + INDENT
+        out += [lead + text for text in line.lines]
+        if not last:
+            out.append(PIPE)
+    return out
 
 
 def digest(
@@ -173,11 +205,11 @@ def digest(
     perkd_url: str | None = None,
     public_url: str | None = None,
 ) -> Message | None:
-    """Ежедневная сводка. None — отправлять нечего (нет изменений и выключен heartbeat)."""
-    lines = [line for item in items if (line := _digest_line(item, now))]
+    """Ежедневная сводка деревом по категориям. None — отправлять нечего."""
+    lines = [line for item in items if (line := _digest_line(item, now, public_url))]
     shown = [line for line in lines if line.changed] if only_changes else lines
     # Подробности ошибок — на странице «События»; в сводке только их число и ссылка
-    errors = sum(1 for i in items for s in i.sources if s.enabled and s.last_error)
+    errors = sum(1 for i in items for s in i.sources if needs_manual(s))
     events_url = f"{public_url.rstrip('/')}/events" if public_url else None
     errors_line = f"⚠️ Ошибок: {errors}. {link('Подробности', events_url)}" if errors else ""
     brand = brand_line(perkd_url, public_url)
@@ -193,8 +225,7 @@ def digest(
     for line in shown:
         by_category.setdefault(line.item.category.name, []).append(line)
     for category, category_lines in by_category.items():
-        parts.append(f"<b>&gt; {escape(category)}</b>")
-        parts += [line.text for line in category_lines]
+        parts.append("\n".join([f"<b>{escape(category)}</b>", *tree(category_lines)]))
     if only_changes and len(shown) < len(lines):
         hidden = len(lines) - len(shown)
         parts.append(f"<i>Без изменений: {plural(hidden, 'товар', 'товара', 'товаров')}</i>")

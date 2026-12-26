@@ -30,19 +30,34 @@ def escape(text: str) -> str:
 
 
 def split_text(text: str) -> list[str]:
-    """Делит длинный текст на части по строкам, чтобы каждая влезла в одно сообщение."""
+    """Делит длинный текст на сообщения, не длиннее MAX_LENGTH.
+
+    Режем по пустым строкам (между категориями сводки), чтобы дерево категории не
+    разрывалось; блок длиннее лимита — по строкам, строку длиннее лимита — по символам.
+    """
     parts, current = [], ""
-    for line in text.splitlines(keepends=True):
-        while len(line) > MAX_LENGTH:
-            if current:
-                parts.append(current)
-                current = ""
-            parts.append(line[:MAX_LENGTH])
-            line = line[MAX_LENGTH:]
-        if len(current) + len(line) > MAX_LENGTH:
+    for block in text.split("\n\n"):
+        piece = block if not current else "\n\n" + block
+        if len(current) + len(piece) <= MAX_LENGTH:
+            current += piece
+            continue
+        if current:
             parts.append(current)
             current = ""
-        current += line
+        if len(block) <= MAX_LENGTH:
+            current = block
+            continue
+        for line in block.splitlines(keepends=True):
+            while len(line) > MAX_LENGTH:
+                if current:
+                    parts.append(current)
+                    current = ""
+                parts.append(line[:MAX_LENGTH])
+                line = line[MAX_LENGTH:]
+            if len(current) + len(line) > MAX_LENGTH:
+                parts.append(current)
+                current = ""
+            current += line
     if current:
         parts.append(current)
     return parts

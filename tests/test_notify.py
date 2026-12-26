@@ -164,12 +164,19 @@ def test_digest_content(session):
         '🟩 <a href="https://perkd.test/">perkd</a> / '
         '<a href="https://prices.test/">price-tracker</a>\n<b>Ежедневная сводка цен — 01.12</b>'
     )
-    assert "<b>&gt; ПК</b>" in text
-    assert 'Сегодня · 26 000 ₽ · <a href="https://kns.ru/ssd/SSD">kns.ru</a>' in text
-    assert "Вчера · <s>28 000 ₽</s> · 🟢 −7,1%" in text
-    assert "Ист. мин. · 26 000 ₽ · за 1 день" in text
-    assert "🔥 Минимум за всё время\n✅ Ниже порога" in text
-    assert "Вчера · <s>5 000 ₽</s> · без изменений" in text  # Мышь
+    # Дерево: категория — заголовок, товары — ветки со ссылкой на страницу товара
+    assert (
+        "<b>ПК</b>\n"
+        "├── <b>SSD</b>\n"
+        "│      https://prices.test/items/1\n"
+        "│      26 000 ₽ 🟢 (уменьшилась на 2 000 ₽)\n"
+        "│      Ниже порога ✅ (26 600 ₽)\n"
+        "│      Минимум за всё время 🔥\n"
+        "│\n"
+        "└── <b>Мышь</b>\n"
+        "         https://prices.test/items/2\n"
+        "         5 000 ₽ ⚪ (не изменилась)"
+    ) in text
     assert message.buttons == []
     assert "Ошибок" not in text  # ошибок нет — строки нет
 
@@ -186,10 +193,11 @@ def test_digest_price_rise_and_groups(session):
     text = messages.digest(
         session.query(Item).all(), utcnow(), "01.12", only_changes=False, heartbeat=True
     ).text.replace("\xa0", " ")
-    assert "Вчера · <s>1 000 ₽</s> · 🔴 +10,0%" in text
-    assert "Ист. мин. · 1 000 ₽" in text and "Минимум за всё время" not in text.split("Флешка")[0]
-    assert "Флешка" in text and "Вчера" not in text.split("Флешка")[1]  # вчера данных не было
-    assert text.index("<b>&gt; ПК</b>") < text.index("<b>&gt; Накопители")
+    assert "└── <b>Кабель</b>\n         1 100 ₽ 🔴 (увеличилась на 100 ₽)" in text
+    assert "Минимум за всё время" not in text.split("Флешка")[0]
+    # Флешка: первая цена только что — наблюдаем, без 🔥
+    assert "└── <b>Флешка</b>\n         2 000 ₽\n         Новый, первые сутки наблюдаем 🆕" in text
+    assert text.index("<b>ПК</b>") < text.index("<b>Накопители</b>")
 
 
 @pytest.mark.parametrize(
@@ -257,7 +265,8 @@ def test_digest_shows_only_error_count(session):
         [item], utcnow(), "01.12", only_changes=False, heartbeat=True, public_url="https://p.test/"
     )
     assert '⚠️ Ошибок: 2. <a href="https://p.test/events">Подробности</a>' in linked.text
-    assert "HTTP 401" not in message.text and "shop0.ru" not in message.text
+    assert "HTTP 401" not in message.text.split("Ошибок")[0]
+    assert "Нужен ручной ввод ⚠️" in message.text and "shop0.ru" not in message.text
 
 
 def test_heartbeat_mentions_error_count(session):
@@ -299,5 +308,5 @@ def test_previous_price_falls_back_to_last_value(session):
     item = make_item(session, [(30000, 5), (28000, 0)], name="Новый")  # вчерашних данных нет
     assert previous_price(item, utcnow()) == (3000000, False)
     text = messages.digest([item], utcnow(), "05.12", False, True).text.replace("\xa0", " ")
-    assert "Ранее · <s>30 000 ₽</s> · 🟢 −6,7%" in text
+    assert "28 000 ₽ 🟢 (уменьшилась на 2 000 ₽)" in text
     assert previous_price(make_item(session, [(1000, 0)], name="Один"), utcnow()) is None
