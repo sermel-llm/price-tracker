@@ -195,13 +195,14 @@
         afterDatasetDraw(c, { index }) { if (c.data.datasets[index].glow) c.ctx.restore(); },
       };
       // Градиент под линией: цвет линии сверху, прозрачный к низу области
-      const under = (c) => {
+      const gradient = (color, alpha) => (c) => {
         const a = c.chart.chartArea;
         if (!a) return "transparent";
         const grad = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
-        grad.addColorStop(0, line + "38"); grad.addColorStop(1, line + "00");
+        grad.addColorStop(0, color + alpha); grad.addColorStop(1, color + "00");
         return grad;
       };
+      const under = gradient(line, "38");
       // Ступенчатая линия: цена держится до следующего изменения
       const datasets = [{
         label: "минимум за день", data: price, borderColor: line, borderWidth: 2,
@@ -220,6 +221,8 @@
       const storeSets = chart.stores.map((s, i) => ({
         label: s.domain, data: s.prices, borderColor: palette[i % palette.length], borderWidth: 1.5,
         stepped: true, pointRadius: 0, pointHoverRadius: 4, hidden: true, order: 1, spanGaps: false, store: true,
+        // свой градиент под линией магазина — бледнее, чем у минимума, чтобы не перекрывать его
+        fill: "start", backgroundColor: gradient(palette[i % palette.length], "1f"),
       }));
       datasets.push(...storeSets);
       // Подписи дат прореживаются по длине периода: каждый день → понедельники → 1-е числа → кварталы
