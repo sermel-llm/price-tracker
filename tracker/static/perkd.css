@@ -460,3 +460,27 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .title-row { gap: 4px; }
 .title-row h1 { margin-right: 6px; }
 .title-row .btn.icon-only { flex: none; }
+
+/* 2.12.0 — карточка товара: средняя цена, линии магазинов, история проверок */
+.store-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+  font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.chip:hover { color: var(--fg); background: var(--subtle); }
+.chip[aria-pressed="true"] { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); }
+.history-dialog { width: min(640px, calc(100vw - 32px)); }
+.history-body { max-height: min(70vh, 560px); overflow: auto; padding: 8px 20px 20px; }
+.history-body table { width: 100%; }
+.chart-box { position: relative; height: 100%; }
+.chart-pulse { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #22c55e; pointer-events: none;
+  animation: chart-pulse 1.8s ease-out infinite; }
+@keyframes chart-pulse { from { box-shadow: 0 0 0 0 rgb(34 197 94 / .55); } to { box-shadow: 0 0 0 10px rgb(34 197 94 / 0); } }
+@media (prefers-reduced-motion: reduce) { .chart-pulse { animation: none; box-shadow: 0 0 6px #22c55e; } }
+.chart-tip { position: absolute; z-index: 2; pointer-events: none; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 8px;
+  padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / .12);
+  font-size: 12px; white-space: nowrap; color: var(--fg); }
+.chart-tip strong { grid-column: 1 / -1; font-weight: 600; margin-bottom: 2px; }
+.chart-tip i { width: 8px; height: 8px; border-radius: 50%; }
+.chart-tip span { color: var(--muted); }
+.chart-tip b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; }
+.chart-tip b.main { font-weight: 600; }
+.chart-tip[hidden] { display: none; }

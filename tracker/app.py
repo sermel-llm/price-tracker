@@ -60,6 +60,7 @@ from tracker.pricing import (
     last_known_point,
     latest_point,
     manual_point_today,
+    market_average,
     needs_manual,
     threshold_price,
 )
@@ -445,6 +446,7 @@ templates.env.globals.update(
     needs_manual=needs_manual,
     last_known_point=last_known_point,
     threshold_price=threshold_price,
+    market_average=market_average,
 )
 
 AVAILABILITY_LABELS = {

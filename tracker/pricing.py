@@ -1,8 +1,9 @@
 """Расчёты по ценам: последняя точка источника, лучшая цена товара, порог."""
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tracker.models import Availability, Item, PricePoint, Source, SourceMethod, ThresholdType
@@ -147,7 +148,7 @@ def threshold_price(item: Item) -> int | None:
     return round(raw / 100) * 100  # до целых рублей: копейки в пороге не нужны
 
 
-def daily_minimums(item: Item, timezone: str) -> list[dict]:
+def daily_minimums(item: Item, timezone: str, today: date | None = None) -> list[dict]:
     """Минимальная цена товара «по рынку» за каждый день (местное время) и где она была.
 
     Учитываются все удачные проверки всех включённых источников за день. Если у магазина
@@ -157,7 +158,15 @@ def daily_minimums(item: Item, timezone: str) -> list[dict]:
     вчерашнего вечера дешевле. Ручная цена действует только в день ввода и не
     переносится. Если в какой-то день товара нигде не было в наличии — берётся минимум
     среди всех (с пометкой). Подозрительные точки не участвуют.
+
+    Дни без проверок (расписание не запускалось) заполняются перенесённой ценой, и
+    линия доходит до сегодняшнего дня, пока цена действует.
     """
+    return [day["min"] for day in _market_days(item, timezone, today) if day["min"]]
+
+
+def _market_days(item: Item, timezone: str, today: date | None) -> list[dict]:
+    """По каждому дню от первой цены до сегодня: минимум по рынку и цена каждого магазина."""
     tz = ZoneInfo(timezone)
     # по магазину: день → удачные точки этого дня; и все точки по времени (для переноса)
     per_source: dict[Source, tuple[dict[date, list[PricePoint]], list[PricePoint]]] = {}
@@ -186,33 +195,82 @@ def daily_minimums(item: Item, timezone: str) -> list[dict]:
                 last = point
         return last
 
-    all_days = sorted({day for days, _ in per_source.values() for day in days})
+    seen = sorted({day for days, _ in per_source.values() for day in days})
+    if not seen:
+        return []
+    today = today or datetime.now(tz).date()
+    last_day = max(seen[-1], today)
     result = []
-    for day in all_days:
+    day = seen[0]
+    while day <= last_day:
         entries: list[tuple[PricePoint, Source]] = []
+        stores: dict[Source, float] = {}
         for source, (days, points) in per_source.items():
             if day in days:
-                entries.extend((p, source) for p in days[day])
+                todays = days[day]
+                entries.extend((p, source) for p in todays)
+                stores[source] = min(p.effective_price for p in todays) / 100
             elif (point := carried(points, day)) is not None:
                 entries.append((point, source))
-        in_stock = [e for e in entries if e[0].availability == Availability.IN_STOCK]
-        point, source = min(in_stock or entries, key=lambda e: e[0].effective_price)
-        result.append(
-            {
+                stores[source] = point.effective_price / 100
+        minimum = None
+        if entries:
+            in_stock = [e for e in entries if e[0].availability == Availability.IN_STOCK]
+            point, source = min(in_stock or entries, key=lambda e: e[0].effective_price)
+            minimum = {
                 "date": day.isoformat(),
                 "price": point.effective_price / 100,
                 "store": source.domain,
                 "in_stock": bool(in_stock),
             }
-        )
+        result.append({"date": day, "min": minimum, "stores": stores})
+        day += timedelta(days=1)
     return result
 
 
-def chart_data(item: Item, timezone: str) -> dict:
-    """Данные для графика: дневной минимум по рынку, порог и базовая цена (в рублях)."""
+def market_average(item: Item) -> tuple[int, int] | None:
+    """Средняя цена по рынку: среднее всех удачных цен в наличии (и ручных) всех источников
+    (копейки, с округлением вверх до рубля) и за сколько дней есть данные."""
+    points = [
+        p
+        for s in item.sources
+        if s.enabled
+        for p in s.prices
+        if p.error is None
+        and p.effective_price
+        and not p.suspicious
+        and p.availability == Availability.IN_STOCK
+    ]
+    if not points:
+        return None
+    mean = sum(p.effective_price for p in points) / len(points)
+    tz = _zone()
+    days = {_local_date(p.checked_at, tz) for p in points}
+    return math.ceil(mean / 100) * 100, (max(days) - min(days)).days + 1
+
+
+def chart_data(item: Item, timezone: str, today: date | None = None) -> dict:
+    """Данные графика: дневной минимум по рынку, цены магазинов, порог, базовая цена (₽)."""
     limit = threshold_price(item)
+    market = [d for d in _market_days(item, timezone, today) if d["min"]]
+    shown = [
+        s
+        for s in sorted(item.sources, key=lambda s: (s.domain, s.id or 0))
+        if s.enabled and any(s in d["stores"] for d in market)
+    ]
+    # Две ссылки одного магазина различаются номером: nix.ru (1), nix.ru (2)
+    counts = defaultdict(int)
+    for s in shown:
+        counts[s.domain] += 1
+    seen: dict[str, int] = defaultdict(int)
+    stores = []
+    for s in shown:
+        seen[s.domain] += 1
+        label = f"{s.domain} ({seen[s.domain]})" if counts[s.domain] > 1 else s.domain
+        stores.append({"id": s.id, "domain": label, "prices": [d["stores"].get(s) for d in market]})
     return {
-        "days": daily_minimums(item, timezone),
+        "days": [d["min"] for d in market],
+        "stores": stores,
         "threshold": limit / 100 if limit else None,
         "baseline": item.baseline_price / 100 if item.baseline_price else None,
     }
