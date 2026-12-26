@@ -167,13 +167,16 @@ def test_digest_content(session):
     # Дерево: категория — заголовок, товары — ветки со ссылкой на страницу товара
     assert (
         "<b>ПК</b>\n"
-        '├── <a href="https://prices.test/items/1">SSD</a> — <b>26 000 ₽</b> 🟢 −7,1%\n'
-        "│      🔥 минимум за всё время\n"
-        "│      ✅ ниже порога 26 600 ₽\n"
+        "├── <b>SSD</b>\n"
+        "│    https://prices.test/items/1\n"
+        "│    26 000 ₽ 🟢 (уменьшилась на 2 000 ₽)\n"
+        "│    Ниже порога 26 600 ₽ ✅\n"
+        "│    Минимум за всё время 🔥\n"
         "│\n"
-        '└── <a href="https://prices.test/items/2">Мышь</a> — <b>5 000 ₽</b> —'
+        "└── <b>Мышь</b>\n"
+        "     https://prices.test/items/2\n"
+        "     5 000 ₽ ⚪ (не изменилась)"
     ) in text
-    assert "🟢/🔴 — к вчера" in text  # расшифровка значков внизу
     assert message.buttons == []
     assert "Ошибок" not in text  # ошибок нет — строки нет
 
@@ -190,10 +193,10 @@ def test_digest_price_rise_and_groups(session):
     text = messages.digest(
         session.query(Item).all(), utcnow(), "01.12", only_changes=False, heartbeat=True
     ).text.replace("\xa0", " ")
-    assert "└── Кабель — <b>1 100 ₽</b> 🔴 +10,0%" in text
-    assert "минимум за всё время" not in text.split("Флешка")[0]
+    assert "└── <b>Кабель</b>\n     1 100 ₽ 🔴 (увеличилась на 100 ₽)" in text
+    assert "Минимум за всё время" not in text.split("Флешка")[0]
     # Флешка: первая цена только что — наблюдаем, без 🔥
-    assert "└── Флешка — <b>2 000 ₽</b> —\n       🆕 добавлен, наблюдаем первые сутки" in text
+    assert "└── <b>Флешка</b>\n     2 000 ₽\n     Новый, первые сутки наблюдаем 🆕" in text
     assert text.index("<b>ПК</b>") < text.index("<b>Накопители</b>")
 
 
@@ -263,7 +266,7 @@ def test_digest_shows_only_error_count(session):
     )
     assert '⚠️ Ошибок: 2. <a href="https://p.test/events">Подробности</a>' in linked.text
     assert "HTTP 401" not in message.text.split("Ошибок")[0]
-    assert "⚠️ нужен ручной ввод: shop0.ru, shop1.ru" in message.text  # off.ru выключен
+    assert "Нужен ручной ввод (shop0.ru, shop1.ru) ⚠️" in message.text  # off.ru выключен
 
 
 def test_heartbeat_mentions_error_count(session):
@@ -305,7 +308,7 @@ def test_previous_price_falls_back_to_last_value(session):
     item = make_item(session, [(30000, 5), (28000, 0)], name="Новый")  # вчерашних данных нет
     assert previous_price(item, utcnow()) == (3000000, False)
     text = messages.digest([item], utcnow(), "05.12", False, True).text.replace("\xa0", " ")
-    assert "Новый — <b>28 000 ₽</b> 🟢 −6,7%" in text
+    assert "28 000 ₽ 🟢 (уменьшилась на 2 000 ₽)" in text
     assert previous_price(make_item(session, [(1000, 0)], name="Один"), utcnow()) is None
 
 
@@ -330,8 +333,8 @@ def test_manual_reminder_lists_errors_critical_first(session):
     )
     assert message.key == "manual:26.12"
     assert message.text.endswith(
-        '├── ⭐ <a href="https://p.test/items/2">Wera</a> — dns.ru\n'
-        '└── <a href="https://p.test/items/1">Мышь</a> — dns.ru'
+        '├── ⭐ <b><a href="https://p.test/items/2">Wera</a></b> — dns.ru\n'
+        '└── <b><a href="https://p.test/items/1">Мышь</a></b> — dns.ru'
     )
     assert "Knipex" not in message.text
     assert messages.manual_reminder([fixed], "26.12", None) is None

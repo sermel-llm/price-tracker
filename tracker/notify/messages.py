@@ -117,10 +117,10 @@ def brand_line(perkd_url: str | None, public_url: str | None) -> str:
     return f"🟩 {link('perkd', perkd_url)} / {link('price-tracker', public_url)}"
 
 
-# Дерево сводки: ветки товаров и продолжение ветки категории. Пробелы — неразрывные,
-# чтобы Telegram не схлопывал отступ строк-пояснений под товаром
+# Дерево сводки: ветки товаров и продолжение ветки категории. Отступ — неразрывные
+# пробелы, чтобы Telegram не схлопывал его; у последнего товара вместо │ — тоже пробел
 BRANCH, LAST, PIPE = "├── ", "└── ", "│"
-INDENT = "\u00a0" * 6
+INDENT = "\u00a0" * 4
 
 
 def item_url(item: Item, public_url: str | None) -> str | None:
@@ -131,8 +131,18 @@ def item_url(item: Item, public_url: str | None) -> str | None:
 class DigestLine:
     item: Item
     changed: bool
-    head: str  # «Название — 9 870 ₽ 🟢 −4%»
-    notes: list[str]  # строки-пояснения под товаром
+    lines: list[str]  # строки под названием: ссылка, цена с динамикой, пояснения
+
+
+def _trend(price: int, before: int | None) -> str:
+    """«🟢 (уменьшилась на 500 ₽)» — сначала значок, в скобках — полная информация."""
+    if not before:
+        return ""
+    if price < before:
+        return f" 🟢 (уменьшилась на {rub(before - price)})"
+    if price > before:
+        return f" 🔴 (увеличилась на {rub(price - before)})"
+    return " ⚪ (не изменилась)"
 
 
 def _digest_line(item: Item, now: datetime, public_url: str | None) -> DigestLine | None:
@@ -144,52 +154,44 @@ def _digest_line(item: Item, now: datetime, public_url: str | None) -> DigestLin
     day_ago = previous[0] if previous else None
     all_time = history_min(item, None, now + timedelta(seconds=1))
     limit = threshold_price(item)
-
-    if day_ago and day_ago != price:
-        trend = ("🟢 " if price < day_ago else "🔴 ") + percent_change(price, day_ago)
-    else:
-        trend = "—"
-    head = f"{link(item.name, item_url(item, public_url))} — <b>{rub(price)}</b> {trend}"
-
-    notes = []
-    if best.point.availability != Availability.IN_STOCK:
-        notes.append("нигде нет в наличии")
     fresh = observing(item, now)
-    if fresh:
-        notes.append(f"🆕 {fresh}")
-    else:
-        if all_time is not None and price <= all_time:
-            notes.append("🔥 минимум за всё время")
-        if limit is not None and price <= limit:
-            notes.append(f"✅ ниже порога {rub(limit)}")
     manual = [s.domain for s in item.sources if needs_manual(s)]
+
+    # Сначала текст, потом значок: текст полный, значок лишь дополняет
+    lines = []
+    if url := item_url(item, public_url):
+        lines.append(escape(url))
+    lines.append(rub(price) + _trend(price, day_ago))
+    if fresh:
+        lines.append(f"{escape(fresh[0].upper() + fresh[1:])} 🆕")
     if manual:
-        notes.append(f"⚠️ нужен ручной ввод: {escape(', '.join(manual))}")
+        lines.append(f"Нужен ручной ввод ({escape(', '.join(manual))}) ⚠️")
+    if best.point.availability != Availability.IN_STOCK:
+        lines.append("Нигде нет в наличии 😥")
+    if not fresh:
+        if limit is not None and price <= limit:
+            lines.append(f"Ниже порога {rub(limit)} ✅")
+        if all_time is not None and price <= all_time:
+            lines.append("Минимум за всё время 🔥")
 
     changed = not fresh and (
         bool(day_ago and day_ago != price) or (limit is not None and price <= limit)
     )
-    return DigestLine(item, changed, head, notes)
+    return DigestLine(item, changed, lines)
 
 
 def tree(lines: list[DigestLine]) -> list[str]:
-    """Товары категории веткой: ├── товар, под ним │ + пояснения; последний — └──.
-    После товара с пояснениями — пустая строка ветки, чтобы товары не сливались."""
+    """Товары категории ветками: ├── название, под ним │ + строки товара с одинаковым
+    отступом; между товарами — пустая строка ветки. У последнего └── только на названии."""
     out = []
     for number, line in enumerate(lines):
         last = number == len(lines) - 1
-        out.append((LAST if last else BRANCH) + line.head)
-        lead = (" " if last else PIPE) + INDENT
-        out += [lead + note for note in line.notes]
-        if line.notes and not last:
+        out.append(f"{LAST if last else BRANCH}<b>{escape(line.item.name)}</b>")
+        lead = ("\u00a0" if last else PIPE) + INDENT
+        out += [lead + text for text in line.lines]
+        if not last:
             out.append(PIPE)
     return out
-
-
-LEGEND = (
-    "<i>🟢/🔴 — к вчера · 🔥 минимум за всё время · ✅ ниже порога · "
-    "⚠️ нужен ручной ввод · 🆕 новый, первые сутки наблюдаем</i>"
-)
 
 
 def digest(
@@ -227,7 +229,6 @@ def digest(
         parts.append(f"<i>Без изменений: {plural(hidden, 'товар', 'товара', 'товаров')}</i>")
     if errors_line:
         parts.append(errors_line)
-    parts.append(LEGEND)
     return Message("\n\n".join(parts), [], key=key)
 
 
@@ -244,7 +245,7 @@ def manual_reminder(items: list[Item], local_date: str, public_url: str | None) 
         star = "⭐ " if item.critical else ""
         branch = LAST if number == len(waiting) - 1 else BRANCH
         rows.append(
-            f"{branch}{star}{link(item.name, item_url(item, public_url))} — "
+            f"{branch}{star}<b>{link(item.name, item_url(item, public_url))}</b> — "
             f"{escape(', '.join(domains))}"
         )
     text = "\n".join(

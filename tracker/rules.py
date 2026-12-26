@@ -135,12 +135,12 @@ def observing(item: Item, now: datetime) -> str | None:
     срочных сообщений и значков 🔥/✅ нет. Возвращает пояснение для сводки."""
     first = first_seen(p for s in item.sources for p in s.prices)
     if first is not None and now - first < NEW_PERIOD:
-        return "добавлен, наблюдаем первые сутки"
+        return "новый, первые сутки наблюдаем"
     best = best_price(item)
     if best is not None:
         first = first_seen(best.source.prices)
         if first is not None and now - first < NEW_PERIOD:
-            return f"новый источник {best.source.domain}, наблюдаем первые сутки"
+            return f"новый источник {best.source.domain}, первые сутки наблюдаем"
     return None
 
 
