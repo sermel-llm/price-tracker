@@ -229,14 +229,17 @@ def _market_days(item: Item, timezone: str, today: date | None) -> list[dict]:
 
 
 def market_average(item: Item) -> tuple[int, int] | None:
-    """Средняя цена по рынку: среднее арифметическое всех удачных цен всех источников
+    """Средняя цена по рынку: среднее всех удачных цен в наличии (и ручных) всех источников
     (копейки, с округлением вверх до рубля) и за сколько дней есть данные."""
     points = [
         p
         for s in item.sources
         if s.enabled
         for p in s.prices
-        if p.error is None and p.effective_price and not p.suspicious
+        if p.error is None
+        and p.effective_price
+        and not p.suspicious
+        and p.availability == Availability.IN_STOCK
     ]
     if not points:
         return None

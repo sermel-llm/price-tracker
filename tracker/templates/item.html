@@ -115,8 +115,8 @@
     <div class="hint">{% if avg %}{% set d = avg[1] %}
       {%- if d > 365 %}{% set n = d // 365 %}за {{ plural(n, "год", "года", "лет") }}
       {%- elif d > 30 %}{% set n = d // 30 %}за {{ plural(n, "месяц", "месяца", "месяцев") }}
-      {%- else %}за {{ plural(d, "день", "дня", "дней") }}{% endif %} · по всем источникам
-      {%- else %}цены ещё нет{% endif %}</div>
+      {%- else %}за {{ plural(d, "день", "дня", "дней") }}{% endif %} · цены в наличии
+      {%- else %}{{ "нет цен в наличии" if item.sources else "цены ещё нет" }}{% endif %}</div>
   </div>
 </div>
 
@@ -127,7 +127,7 @@
   </div>
   {% if chart.days %}
     {# Отступы подобраны так, чтобы слева (до подписей цен), сверху и справа (до рамки), снизу (от подписей дат) было ровно 16 px: Chart.js добавляет свои ~5 px #}
-    <div style="padding:11px 11px 4px 7px;height:260px"><canvas id="price-chart"></canvas></div>
+    <div style="padding:11px 11px 4px 7px;height:260px"><div class="chart-box"><canvas id="price-chart"></canvas><span class="chart-pulse" hidden></span></div></div>
     {% if chart.stores | length > 1 %}
     {# Линии магазинов: включаются чипами, поверх минимума по рынку #}
     <div class="store-chips" role="group" aria-label="Линии магазинов">
@@ -136,7 +136,7 @@
     </div>
     {% endif %}
     <div class="panel-foot sub">
-      {% if chart.threshold %}Ниже порога {{ limit | rub }} — зелёный фон, выше — красный.{% else %}Задайте порог, чтобы видеть зоны выше и ниже него.{% endif %}
+      {% if chart.threshold %}Жёлтый пунктир — порог {{ limit | rub }}.{% else %}Задайте порог — он появится на графике жёлтым пунктиром.{% endif %}
     </div>
     <script src="/static/chart.umd.min.js"></script>
     <script>
@@ -147,30 +147,7 @@
       const day = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);  // 2026-11-30 → 30.11
       const price = chart.days.map((d) => d.price);
       const limit = chart.threshold;
-      const red = "#ef4444", green = "#22c55e", line = css("--chart-line");
-      // Фон графика по порогу: выше — бледно-красный, ниже — бледно-зелёный (лёгкий градиент:
-      // плотнее у линии порога, прозрачнее к краям). Без порога фона нет.
-      const zones = {
-        id: "zones",
-        beforeDatasetsDraw(c) {
-          if (limit == null) return;
-          const { ctx: g, chartArea: a, scales: { y } } = c;
-          const ly = Math.min(Math.max(y.getPixelForValue(limit), a.top), a.bottom);
-          const band = (top, bottom, color, towardTop) => {
-            if (bottom - top < 1) return;
-            const grad = g.createLinearGradient(0, top, 0, bottom);
-            grad.addColorStop(towardTop ? 1 : 0, color + "2e");
-            grad.addColorStop(towardTop ? 0 : 1, color + "0a");
-            g.fillStyle = grad;
-            g.fillRect(a.left, top, a.right - a.left, bottom - top);
-          };
-          g.save();
-          g.beginPath(); g.roundRect(a.left, a.top, a.right - a.left, a.bottom - a.top, radius); g.clip();
-          band(a.top, ly, red, true);
-          band(ly, a.bottom, green, false);
-          g.restore();
-        },
-      };
+      const green = "#22c55e", yellow = "#eab308", line = green;
       // Первая и последняя точки — в 16 px от краёв рамки, а не на самой границе,
       const inset = {
         id: "inset",
@@ -198,6 +175,16 @@
         label, data: price.map(() => y), borderColor: color, borderDash: [4, 4],
         borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, stepped: false,
       });
+      // Последняя цена: точка пульсирует, как точка в логотипе perkd
+      const pulse = {
+        id: "pulse",
+        afterDraw(c) {
+          const el = c.canvas.parentNode.querySelector(".chart-pulse");
+          const last = c.getDatasetMeta(0).data.at(-1);
+          if (!el || !last) return;
+          el.style.left = last.x + "px"; el.style.top = last.y + "px"; el.hidden = false;
+        },
+      };
       // Свечение линии минимума: тень того же цвета только у неё
       const glow = {
         id: "glow",
@@ -212,23 +199,24 @@
         const a = c.chart.chartArea;
         if (!a) return "transparent";
         const grad = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom);
-        grad.addColorStop(0, line + (limit == null ? "38" : "1f")); grad.addColorStop(1, line + "00");
+        grad.addColorStop(0, line + "38"); grad.addColorStop(1, line + "00");
         return grad;
       };
       // Ступенчатая линия: цена держится до следующего изменения
       const datasets = [{
         label: "минимум за день", data: price, borderColor: line, borderWidth: 2,
         stepped: true, glow: true, order: 0,
-        pointRadius: (c) => (c.dataIndex === price.length - 1 ? 4 : 0),
-        pointHoverRadius: 5, pointBorderWidth: 0, pointBackgroundColor: line,
+        // последняя точка — HTML-точка с пульсацией поверх холста (см. pulse ниже)
+        pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2,
+        pointHoverBackgroundColor: "#4ade80", pointHoverBorderColor: line,
       }, {
         // заливка отдельным набором — без свечения и без подсказки
         label: "", data: price, stepped: true, borderWidth: 0, pointRadius: 0, pointHoverRadius: 0,
         fill: "start", backgroundColor: under, order: 3,
       }];
-      if (limit != null) datasets.push(dashed("порог", limit, green));
+      if (limit != null) datasets.push(dashed("порог", limit, yellow));
       // Магазины: тонкие линии, скрыты, пока не включён чип
-      const palette = ["#f59e0b", "#06b6d4", "#ec4899", "#84cc16", "#a855f7", "#f97316", "#14b8a6"];
+      const palette = ["#f59e0b", "#06b6d4", "#ec4899", "#a855f7", "#f97316", "#14b8a6"];
       const storeSets = chart.stores.map((s, i) => ({
         label: s.domain, data: s.prices, borderColor: palette[i % palette.length], borderWidth: 1.5,
         stepped: true, pointRadius: 0, pointHoverRadius: 4, hidden: true, order: 1, spanGaps: false, store: true,
@@ -249,7 +237,7 @@
       const font = { family: "Geist, system-ui, sans-serif", size: 12 };
       const priceChart = new Chart(document.getElementById("price-chart"), {
         type: "line",
-        plugins: [zones, inset, frame, glow],
+        plugins: [inset, frame, glow, pulse],
         data: { labels: chart.days.map((d) => day(d.date)), datasets },
         options: {
           maintainAspectRatio: false,

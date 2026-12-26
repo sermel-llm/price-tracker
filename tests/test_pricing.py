@@ -215,7 +215,12 @@ def test_market_average():
     from tracker.pricing import market_average
 
     a = source("a.ru", point(3176126, 0), point(None, 1, error="капча"))
-    b = source("b.ru", point(3176126, 48), point(100, 49, suspicious=True))
-    # 31 761,26 ₽ → вверх до 31 762 ₽; данные за 3 дня (30.11–02.12)
+    b = source(
+        "b.ru",
+        point(3176126, 48),
+        point(100, 49, suspicious=True),
+        point(9000000, 49, availability=OUT),
+    )
+    # без наличия и подозрительные не считаются; 31 761,26 → 31 762 ₽; данные за 3 дня
     assert market_average(Item(name="x", sources=[a, b])) == (3176200, 3)
     assert market_average(Item(name="пусто")) is None
