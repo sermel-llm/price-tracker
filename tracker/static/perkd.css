@@ -481,7 +481,6 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .chart-tip span { color: var(--muted); }
 .chart-tip b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; }
 .chart-tip b.main { font-weight: 600; }
-.chart-tip[hidden] { display: none; }
 .history-body { overflow-x: hidden; }
 /* 2.13.0 — архив */
 tr.group-row td { background: var(--subtle); color: var(--muted); font-size: 12px; padding-top: 6px; padding-bottom: 6px; }
@@ -542,3 +541,6 @@ details.archive[open]::details-content { block-size: auto; }
   *, *::before, *::after, ::backdrop { transition-duration: 0s !important; animation-duration: 0s !important; }
   .brand .dot, .chart-pulse { animation: none !important; }
 }
+/* Подсказка графика: появляется и скрывается так же, как окна (зум 95% → 100% и растворение) */
+.chart-tip { opacity: 0; scale: .95; visibility: hidden; transition: opacity .15s ease-out, scale .15s var(--ease-out), visibility .15s; }
+.chart-tip.show { opacity: 1; scale: 1; visibility: visible; }
