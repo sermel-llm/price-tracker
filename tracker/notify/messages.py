@@ -165,12 +165,12 @@ def _digest_line(item: Item, now: datetime, public_url: str | None) -> DigestLin
     if fresh:
         lines.append(f"{escape(fresh[0].upper() + fresh[1:])} 🆕")
     if manual:
-        lines.append(f"Нужен ручной ввод ({escape(', '.join(manual))}) ⚠️")
+        lines.append("Нужен ручной ввод ⚠️")  # магазины — в карточке товара
     if best.point.availability != Availability.IN_STOCK:
         lines.append("Нигде нет в наличии 😥")
     if not fresh:
         if limit is not None and price <= limit:
-            lines.append(f"Ниже порога {rub(limit)} ✅")
+            lines.append(f"Ниже порога ✅ ({rub(limit)})")
         if all_time is not None and price <= all_time:
             lines.append("Минимум за всё время 🔥")
 
@@ -235,23 +235,19 @@ def digest(
 def manual_reminder(items: list[Item], local_date: str, public_url: str | None) -> Message | None:
     """Раз в день: товары, у которых обход источника не проходит и цены вручную на сегодня нет.
     Важные — первыми."""
-    waiting = [(i, [s.domain for s in i.sources if needs_manual(s)]) for i in items]
-    waiting = [(i, d) for i, d in waiting if d]
+    waiting = [i for i in items if any(needs_manual(s) for s in i.sources)]
     if not waiting:
         return None
-    waiting.sort(key=lambda w: (not w[0].critical, w[0].name.casefold()))
+    waiting.sort(key=lambda i: (not i.critical, i.name.casefold()))
     rows = []
-    for number, (item, domains) in enumerate(waiting):
+    for number, item in enumerate(waiting):
         star = "⭐ " if item.critical else ""
         branch = LAST if number == len(waiting) - 1 else BRANCH
-        rows.append(
-            f"{branch}{star}<b>{link(item.name, item_url(item, public_url))}</b> — "
-            f"{escape(', '.join(domains))}"
-        )
+        rows.append(f"{branch}{star}<b>{link(item.name, item_url(item, public_url))}</b>")
     text = "\n".join(
         [
             "✍️ <b>Нужен ручной ввод</b>",
-            "Обход этих магазинов не проходит — введите цену или наличие в карточке товара:",
+            "Обход части магазинов не проходит — введите цену или наличие в карточке товара:",
             *rows,
         ]
     )

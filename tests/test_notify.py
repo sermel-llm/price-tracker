@@ -170,7 +170,7 @@ def test_digest_content(session):
         "├── <b>SSD</b>\n"
         "│    https://prices.test/items/1\n"
         "│    26 000 ₽ 🟢 (уменьшилась на 2 000 ₽)\n"
-        "│    Ниже порога 26 600 ₽ ✅\n"
+        "│    Ниже порога ✅ (26 600 ₽)\n"
         "│    Минимум за всё время 🔥\n"
         "│\n"
         "└── <b>Мышь</b>\n"
@@ -266,7 +266,7 @@ def test_digest_shows_only_error_count(session):
     )
     assert '⚠️ Ошибок: 2. <a href="https://p.test/events">Подробности</a>' in linked.text
     assert "HTTP 401" not in message.text.split("Ошибок")[0]
-    assert "Нужен ручной ввод (shop0.ru, shop1.ru) ⚠️" in message.text  # off.ru выключен
+    assert "Нужен ручной ввод ⚠️" in message.text and "shop0.ru" not in message.text
 
 
 def test_heartbeat_mentions_error_count(session):
@@ -333,8 +333,8 @@ def test_manual_reminder_lists_errors_critical_first(session):
     )
     assert message.key == "manual:26.12"
     assert message.text.endswith(
-        '├── ⭐ <b><a href="https://p.test/items/2">Wera</a></b> — dns.ru\n'
-        '└── <b><a href="https://p.test/items/1">Мышь</a></b> — dns.ru'
+        '├── ⭐ <b><a href="https://p.test/items/2">Wera</a></b>\n'
+        '└── <b><a href="https://p.test/items/1">Мышь</a></b>'
     )
     assert "Knipex" not in message.text
     assert messages.manual_reminder([fixed], "26.12", None) is None
