@@ -224,3 +224,17 @@ def test_market_average():
     # без наличия и подозрительные не считаются; 31 761,26 → 31 762 ₽; данные за 3 дня
     assert market_average(Item(name="x", sources=[a, b])) == (3176200, 3)
     assert market_average(Item(name="пусто")) is None
+
+
+def test_domain_order_latin_then_cyrillic():
+    from tracker.pricing import domain_key
+
+    names = ["эльдорадо.рф", "Regard.ru", "kns.ru", "ситилинк.рф", "dns-shop.ru"]
+    ordered = sorted((source(n) for n in names), key=domain_key)
+    assert [s.domain for s in ordered] == [
+        "dns-shop.ru",
+        "kns.ru",
+        "Regard.ru",
+        "ситилинк.рф",
+        "эльдорадо.рф",
+    ]

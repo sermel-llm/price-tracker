@@ -228,6 +228,12 @@ def _market_days(item: Item, timezone: str, today: date | None) -> list[dict]:
     return result
 
 
+def domain_key(source: Source) -> tuple:
+    """Порядок источников: по алфавиту, сначала латинские домены, затем кириллические."""
+    name = source.domain.lower()
+    return (not name[:1].isascii(), name, source.id or 0)
+
+
 def market_average(item: Item) -> tuple[int, int] | None:
     """Средняя цена по рынку: среднее всех удачных цен в наличии (и ручных) всех источников
     (копейки, с округлением вверх до рубля) и за сколько дней есть данные."""
@@ -255,7 +261,7 @@ def chart_data(item: Item, timezone: str, today: date | None = None) -> dict:
     market = [d for d in _market_days(item, timezone, today) if d["min"]]
     shown = [
         s
-        for s in sorted(item.sources, key=lambda s: (s.domain, s.id or 0))
+        for s in sorted(item.sources, key=domain_key)
         if s.enabled and any(s in d["stores"] for d in market)
     ]
     # Две ссылки одного магазина различаются номером: nix.ru (1), nix.ru (2)

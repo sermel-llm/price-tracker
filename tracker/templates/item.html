@@ -70,7 +70,12 @@
         <button class="btn sm icon-only star-toggle{% if item.critical %} on{% endif %}"
                 title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}"
                 aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button>
-      </form></div>
+      </form>
+    <form method="post" action="/items/{{ item.id }}/archive">
+    {% if not item.archived %}<input type="hidden" name="on" value="true">{% endif %}
+    {% set tip = "Вернуть из архива: снова проверять цены" if item.archived else "В архив: не проверять и не присылать уведомления; история сохранится" %}
+    <button class="btn sm icon-only" title="{{ tip }}" aria-label="{{ tip }}">{{ icon("archive-restore" if item.archived else "archive") }}</button>
+  </form></div>
   </div>
   </div>
   <script>
@@ -91,6 +96,7 @@
   </div>
 </div>
 
+{% if item.archived %}<div class="notice">{{ icon("archive") }}<span>Товар в архиве: цены не проверяются, уведомлений нет. История сохранена.</span></div>{% endif %}
 {% if image_error %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Картинка: {{ image_error }}</span></div>{% endif %}
 <div class="stats">
   <div class="card stat">
@@ -120,7 +126,7 @@
   </div>
 </div>
 
-<section class="card panel">
+<section class="card panel" id="chart-panel">
   <div class="panel-head">
     <div><h2>Минимум по рынку</h2>
       <div class="desc" style="margin-top:6px">Самая низкая цена за день среди всех магазинов</div></div>
@@ -310,12 +316,12 @@
 
 <div class="grid-2">
   <section class="card panel">
-    <div class="panel-head"><h2>Источники</h2><span class="count">{{ item.sources | length }}</span></div>
+    <div class="panel-head"><h2>Источники</h2><span class="count" data-source-count>{{ item.sources | selectattr("enabled") | list | length }}</span></div>
     {% if item.sources %}
     <table>
       <thead><tr><th>Магазин</th><th class="r">Цена</th><th>Наличие</th><th class="hide-sm">Проверено</th><th></th></tr></thead>
-      <tbody>
-      {% for source in item.sources | sort(attribute="domain") %}
+      <tbody data-sources>
+      {% for source in item.sources | selectattr("enabled") | domain_order %}
         {% set last = latest_point(source) %}
         {% set manual = manual_point_today(source) %}
         {% set shown = availability_point(source) %}
@@ -334,9 +340,11 @@
           </td>
           {% set stale = source.last_error and last and last.method != "manual" %}
           <td class="r num nowrap"><div class="price-cell">
-            {% if stale %}<s class="faint" title="Устарела: последняя удачная проверка {{ source.last_success_at | local }}">{{ last.effective_price | rub }}</s>
-            {% elif last and last.sale_price %}<s class="faint">{{ last.regular_price | rub }}</s> {{ last.sale_price | rub }}
-            {% elif last %}{{ last.regular_price | rub }}
+            {% if manual and shown and shown.id == manual.id and not manual.effective_price %}<span class="faint" title="Введено вручную: цена не указана">—</span>
+            {# Устаревшая цена (после ошибки обхода) не показывается — она есть в окне ручного ввода и в истории.
+               Цена до скидки тоже: важна цена, за которую можно купить #}
+            {% elif stale %}
+            {% elif last %}{{ last.effective_price | rub }}
             {% elif manual and not manual.effective_price %}<span class="faint" title="Введено вручную: цена не указана">—</span>
             {% elif not source.last_error %}<span class="faint">—</span>{% endif %}
             {% if editable %}
@@ -376,7 +384,7 @@
                   {# Наличие: по умолчанию — как при последней проверке (или ручном вводе) #}
                   {# Цена обязательна только «В наличии» #}
                   <div class="segmented three" role="radiogroup" aria-label="Наличие"
-                       onchange="this.form.elements.price.required = this.form.elements.availability.value === 'in_stock'">
+                       onchange="const f = this.closest('form'); f.elements.price.required = f.elements.availability.value === 'in_stock'">
                     {% for value, label in (("in_stock", "В наличии"), ("out_of_stock", "Нет в наличии"), ("preorder", "Под заказ")) %}
                     <label><input type="radio" name="availability" value="{{ value }}" {% if value == known_av %}checked{% endif %}><span>{{ label }}</span></label>
                     {% endfor %}
@@ -406,6 +414,8 @@
           <td class="r nowrap">
             <button type="button" class="btn ghost sm icon-only" data-dialog="history-{{ source.id }}"
                     title="История проверок" aria-label="История проверок {{ source.domain }}">{{ icon("clock") }}</button>
+            <form method="post" action="/sources/{{ source.id }}/archive" style="display:inline"><input type="hidden" name="on" value="true">
+              <button class="btn ghost sm icon-only" title="В архив: не проверять, история сохранится" aria-label="Источник {{ source.domain }} в архив">{{ icon("archive") }}</button></form>
             <form method="post" action="/sources/{{ source.id }}/delete" style="display:inline"
                   onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
               <button class="btn ghost sm" title="Удалить источник" aria-label="Удалить источник">{{ icon("x") }}</button>
@@ -413,6 +423,29 @@
           </td>
         </tr>
       {% endfor %}
+      {% set archived_sources = item.sources | rejectattr("enabled") | domain_order | list %}
+      {% if archived_sources %}
+        <tr class="group-row" id="archive-row"><td colspan="5">{{ icon("archive") }}В архиве · {{ archived_sources | length }} — не проверяются и не участвуют в ценах</td></tr>
+        {% for source in archived_sources %}
+        {% set last = latest_point(source) %}
+        <tr class="archived" id="source-{{ source.id }}">
+          <td><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.domain }}</a></td>
+          <td class="r num nowrap">{{ last.effective_price | rub if last else "—" }}</td>
+          <td></td>
+          <td class="hide-sm sub num nowrap">{{ source.last_success_at | local }}</td>
+          <td class="r nowrap">
+            <button type="button" class="btn ghost sm icon-only" data-dialog="history-{{ source.id }}"
+                    title="История проверок" aria-label="История проверок {{ source.domain }}">{{ icon("clock") }}</button>
+            <form method="post" action="/sources/{{ source.id }}/archive" style="display:inline">
+              <button class="btn ghost sm icon-only" title="Вернуть из архива" aria-label="Вернуть {{ source.domain }} из архива">{{ icon("archive-restore") }}</button></form>
+            <form method="post" action="/sources/{{ source.id }}/delete" style="display:inline"
+                  onsubmit="return confirm('Удалить источник {{ source.domain }}?')">
+              <button class="btn ghost sm" title="Удалить источник" aria-label="Удалить источник">{{ icon("x") }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      {% endif %}
       </tbody>
     </table>
     {# История проверок источника: все попытки обхода, новые сверху (до 200) #}
@@ -447,6 +480,33 @@
       </div>
     </dialog>
     {% endfor %}
+    <script>
+      // Источник в архив и обратно — без перезагрузки: строка плавно переезжает на новое место (FLIP),
+      // как товары на главной; карточки цен, счётчик и график обновляются вместе с таблицей
+      document.addEventListener("submit", async (e) => {
+        const form = e.target;
+        if (!/^\/sources\/\d+\/archive$/.test(new URL(form.action).pathname)) return;
+        e.preventDefault();
+        const rows = () => document.querySelectorAll("[data-sources] > tr[id]");
+        const before = new Map([...rows()].map((r) => [r.id, r.getBoundingClientRect().top]));
+        await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "manual" });
+        const fresh = new DOMParser().parseFromString(await (await fetch(location.pathname, { cache: "no-store" })).text(), "text/html");
+        for (const sel of [".stats", "[data-sources]", "[data-source-count]"])
+          document.querySelector(sel).replaceWith(fresh.querySelector(sel));
+        window.Chart?.getChart("price-chart")?.destroy();
+        document.getElementById("chart-panel").replaceWith(fresh.getElementById("chart-panel"));
+        for (const old of document.querySelectorAll("#chart-panel script:not([src])")) {
+          const run = document.createElement("script"); run.textContent = old.textContent; old.replaceWith(run);
+        }
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        for (const r of rows()) {
+          const top = before.get(r.id);
+          if (top === undefined) { r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 }); continue; }
+          const dy = top - r.getBoundingClientRect().top;
+          if (dy) r.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" });
+        }
+      });
+    </script>
     <script>
       // Окна истории: открыть по кнопке, закрыть крестиком, кликом по фону или Esc
       document.addEventListener("click", (e) => {

@@ -747,6 +747,12 @@ def test_manual_out_of_stock_without_price(client):
     assert "badge err" not in client.get("/").text  # счётчик ошибок снят
     page = client.get("/items/1").text
     assert 'title="Введено вручную, действует сегодня">Нет в наличии</span>' in page
+    assert 'title="Введено вручную: цена не указана">—</span>' in page
+    # «0 ₽» при «Нет в наличии» — то же, что пустая цена
+    client.post(f"/sources/{source_id}/manual", data={"price": "0", "availability": "out_of_stock"})
+    session.expire_all()
+    point = session.query(PricePoint).filter_by(source_id=source_id).one()
+    assert point.effective_price is None
 
 
 def test_claude_price_availability_can_be_corrected(client):
@@ -799,3 +805,33 @@ def test_item_page_average_and_history(client):
     page = client.get("/items/1").text.replace("\xa0", " ")
     assert "Средняя цена" in page and "за 1 день · цены в наличии" in page
     assert f'id="history-{source.id}"' in page and "капча" in page
+
+
+def test_archive_item_and_source(client):
+    from tracker.models import Availability, PricePoint, Source
+
+    session = next(app.dependency_overrides[get_session]())  # тестовая БД
+    item = session.get(Item, 1)
+    source = Source(url="https://a.ru/1", domain="a.ru")
+    source.prices.append(PricePoint(effective_price=500000, availability=Availability.IN_STOCK))
+    item.sources.append(source)
+    session.commit()
+
+    client.post(f"/sources/{source.id}/archive", data={"on": "true"})
+    session.expire_all()
+    assert source.enabled is False
+    page = client.get("/items/1").text
+    assert "В архиве · 1" in page
+
+    client.post(f"/sources/{source.id}/archive")
+    session.expire_all()
+    assert source.enabled is True
+
+    client.post("/items/1/archive", data={"on": "true"})
+    home = client.get("/").text
+    assert "Архив" in home and "не проверяются, без уведомлений" in home
+    assert "Товар в архиве" in client.get("/items/1").text
+    client.post("/items/archive-bulk", data={"item_ids": ["1"]})
+    client.post("/items/1/archive", data={"back": "home"})
+    session.expire_all()
+    assert session.get(Item, 1).archived is False

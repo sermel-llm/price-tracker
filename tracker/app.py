@@ -57,6 +57,7 @@ from tracker.pricing import (
     availability_point,
     best_price,
     chart_data,
+    domain_key,
     last_known_point,
     latest_point,
     manual_point_today,
@@ -137,7 +138,10 @@ def index(request: Request, session: SessionDep, crawl: str = ""):
     context["next_crawl"] = scheduler.next_crawl()
     context["next_digest"] = scheduler.next_digest()
     items = [i for c in categories for i in c.items if not i.archived]
-    sources = [s for i in items for s in i.sources]
+    context["archived"] = sorted(
+        (i for c in categories for i in c.items if i.archived), key=lambda i: i.name.lower()
+    )
+    sources = [s for i in items for s in i.sources if s.enabled]
     below = 0
     for item in items:
         best, limit = best_price(item), threshold_price(item)
@@ -290,6 +294,42 @@ def delete_items_bulk(
         session.delete(item)
     session.commit()
     return home_after_action(request, session)
+
+
+@app.post("/items/archive-bulk")
+def archive_items_bulk(
+    request: Request, session: SessionDep, item_ids: Annotated[list[int], Form()]
+):
+    """Выбранные товары — в архив: не проверяются, без уведомлений, внизу главной."""
+    for item in session.scalars(select(Item).where(Item.id.in_(item_ids))):
+        item.archived = True
+    session.commit()
+    return home_after_action(request, session)
+
+
+@app.post("/items/{item_id}/archive")
+def archive_item(
+    session: SessionDep,
+    item_id: int,
+    on: Annotated[bool, Form()] = False,
+    back: Annotated[str, Form()] = "",
+):
+    """Товар в архив (on=true) или обратно. История цен сохраняется."""
+    item = get_item(session, item_id)
+    item.archived = on
+    session.commit()
+    return RedirectResponse("/" if back == "home" else f"/items/{item_id}", status_code=303)
+
+
+@app.post("/sources/{source_id}/archive")
+def archive_source(session: SessionDep, source_id: int, on: Annotated[bool, Form()] = False):
+    """Источник в архив: не проверяется и не участвует в ценах; история сохраняется."""
+    source = session.get(Source, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Источник не найден")
+    source.enabled = not on
+    session.commit()
+    return RedirectResponse(f"/items/{source.item_id}#source-{source.id}", status_code=303)
 
 
 @app.post("/items/{item_id}/critical")
@@ -470,6 +510,7 @@ def item_order(items):
 
 
 templates.env.filters["item_order"] = item_order
+templates.env.filters["domain_order"] = lambda sources: sorted(sources, key=domain_key)
 # Крутится только кнопка, запустившая обход; остальные просто неактивны
 templates.env.globals["crawl_spins"] = lambda key: (
     is_crawl_running() and crawl_module.progress.key == key
@@ -679,7 +720,10 @@ def save_manual_price(
     if source is None:
         raise HTTPException(status_code=404, detail="Источник не найден")
     amount = parse_price(price) if price.strip() else None
-    if price.strip() and not amount or amount is None and availability == Availability.IN_STOCK:
+    # «Нет в наличии» / «Под заказ»: цену можно не указывать, «0» — то же, что пусто
+    if not amount and availability != Availability.IN_STOCK:
+        amount = None
+    elif price.strip() and not amount or amount is None:
         return render_item(
             request, source.item, manual_error=(source.id, "укажите цену, например 25 990")
         )

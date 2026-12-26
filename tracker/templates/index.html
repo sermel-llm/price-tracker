@@ -100,7 +100,7 @@
                 {# Последнее слово и звёздочка — неразрывно: звёздочка не уходит на строку одна #}
                 <div class="item-title">{% if head %}<a class="item-name" href="/items/{{ item.id }}">{{ head }} </a>{% endif %}<span class="nowrap"><a class="item-name" href="/items/{{ item.id }}"{% if head %} tabindex="-1"{% endif %}>{{ last }}</a><button type="button" class="star-btn{% if item.critical %} on{% endif %}" data-star
                         title="{{ 'Важный товар — снять отметку' if item.critical else 'Отметить как важный' }}" aria-pressed="{{ 'true' if item.critical else 'false' }}">{{ icon("star-filled" if item.critical else "star") }}</button></span>
-                <div class="sub">{{ plural(item.sources | length, "источник", "источника", "источников") }}</div></div></div></td>
+                <div class="sub">{{ plural(item.sources | selectattr("enabled") | list | length, "источник", "источника", "источников") }}</div></div></div></td>
               <td class="num nowrap">{% if best %}<strong>{{ best.price | rub }}</strong>
                 <div class="sub"><a href="{{ best.source.url }}" target="_blank" rel="noopener">{{ best.source.domain }}</a></div>
                 {% else %}<span class="faint">—</span>{% endif %}</td>
@@ -127,6 +127,27 @@
       <section class="card panel"><div class="empty">Пока нет ни одной категории — создайте первую ниже.</div></section>
     {% endfor %}
     </div>
+
+    {# Архив: товары не проверяются и не попадают в уведомления; история цен сохранена #}
+    {% if archived %}
+    <details class="card panel archive">
+      <summary class="panel-head"><h2>{{ icon("archive") }}Архив</h2><span class="count">{{ archived | length }}</span>
+        <span class="spacer"></span><span class="sub">не проверяются, без уведомлений</span>{{ icon("chevron-down", "chev") }}</summary>
+      <table>
+        <tbody>
+        {% for item in archived %}
+          <tr>
+            <td><a href="/items/{{ item.id }}">{{ item.name }}</a><div class="sub">{{ item.category.name }}</div></td>
+            <td class="r">
+              <form method="post" action="/items/{{ item.id }}/archive"><input type="hidden" name="back" value="home">
+                <button class="btn sm">{{ icon("archive-restore") }}Вернуть</button></form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
 
     <form method="post" action="/categories" class="row" data-add-category>
       <input name="name" placeholder="Новая категория, например «Накопители»" required style="width:320px">
@@ -164,6 +185,7 @@
   <button type="button" class="btn sm" data-bulk="on">{{ icon("bell") }}Включить уведомления</button>
   <button type="button" class="btn sm" data-bulk="off">{{ icon("bell-off") }}Отключить</button>
   <button type="button" class="btn sm" data-bulk-star>{{ icon("star") }}<span>В важные</span></button>
+  <button type="button" class="btn sm" data-bulk-archive>{{ icon("archive") }}В архив</button>
   <button type="button" class="btn sm icon-only destructive-ghost" data-confirm-dialog="bulk-delete"
           title="Удалить выбранные товары" aria-label="Удалить выбранные товары">{{ icon("trash-2") }}</button>
 </div>
@@ -208,6 +230,10 @@
         const data = selected().map((id) => ["item_ids", id]);
         if (star.dataset.on === "true") data.push(["on", "true"]);
         await post("/items/critical-bulk", data);
+        return location.reload();
+      }
+      if (e.target.closest("[data-bulk-archive]")) {
+        await post("/items/archive-bulk", selected().map((id) => ["item_ids", id]));
         return location.reload();
       }
       const bulk = e.target.closest("[data-bulk]");

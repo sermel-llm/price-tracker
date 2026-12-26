@@ -485,3 +485,15 @@ body:has(.select-bar:not([hidden])) .crawl-progress { bottom: 76px; }
 .chart-tip b.main { font-weight: 600; }
 .chart-tip[hidden] { display: none; }
 .history-body { overflow-x: hidden; }
+/* 2.13.0 — архив */
+tr.group-row td { background: var(--subtle); color: var(--muted); font-size: 12px; padding-top: 6px; padding-bottom: 6px; }
+tr.group-row .icon { width: 13px; height: 13px; vertical-align: -2px; margin-right: 6px; }
+tr.archived td { color: var(--muted); }
+tr.archived a { color: var(--muted); }
+details.archive > summary { cursor: pointer; list-style: none; }
+details.archive > summary::-webkit-details-marker { display: none; }
+details.archive > summary h2 { display: flex; align-items: center; gap: 8px; }
+details.archive .chev { transition: transform .2s; }
+details.archive[open] .chev { transform: rotate(180deg); }
+details.archive:not([open]) > summary { border-bottom: 0; }
+.notice .icon { flex: none; }
