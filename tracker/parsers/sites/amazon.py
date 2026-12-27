@@ -15,6 +15,8 @@ _PRICE_BLOCKS = (
     "#corePrice_feature_div .a-offscreen",
     "#corePrice_desktop .a-offscreen",
     "#price_inside_buybox",
+    # Книги и Kindle: общий блок цены Amazon («apex»), цена — в видимом тексте
+    ".apex-core-price-identifier .apex-pricetopay-value",
     # Книги: цена выбранного формата (мягкая обложка, Kindle) — в блоке форматов и в buybox
     "#buybox .a-price .a-offscreen",
     "#newBuyBoxPrice",
@@ -29,6 +31,8 @@ _PRICE_BLOCKS = (
 _BASIS = (
     "#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen",
     "#corePrice_desktop .a-text-price .a-offscreen",
+    # Книги: «Print List Price» — цена печатного издания, зачёркнутая
+    ".apex-core-price-identifier .apex-basisprice-value .a-offscreen",
 )
 
 

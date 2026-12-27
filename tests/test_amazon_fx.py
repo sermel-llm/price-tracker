@@ -152,3 +152,13 @@ def test_amazon_image_and_visible_price():
     assert url == "https://m.media-amazon.com/images/I/x._SL1500_.jpg"
     dynamic = '<img id="landingImage" data-a-dynamic-image=\'{"https://a/s.jpg":[100,100],"https://a/l.jpg":[900,900]}\'>'
     assert site_image("https://www.amazon.de/dp/B09B8V1LZ3", dynamic) == "https://a/l.jpg"
+
+
+def test_amazon_kindle_book_price():
+    """Фрагмент страницы Kindle-книги: цена в блоке apex, .a-offscreen пустой."""
+    from pathlib import Path
+
+    page = (Path(__file__).parent / "fixtures" / "amazon_kindle.html").read_text(encoding="utf-8")
+    result = parse("https://www.amazon.com/dp/B0FPDKZ4TC", page)
+    assert (result.regular_price, result.sale_price) == (2799, 1299)
+    assert result.availability == Availability.IN_STOCK
