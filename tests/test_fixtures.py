@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from tracker.models import Availability
-from tracker.parsers import parse
+from tracker.parsers import parse, site_image
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IN, OUT = Availability.IN_STOCK, Availability.OUT_OF_STOCK
@@ -17,6 +17,8 @@ PRE = Availability.PREORDER
         ("germantools_3", "https://www.germantools.ru/p/", 5214, 3911, PRE),
         ("germantools_2", "https://www.germantools.ru/p/", 10098, None, IN),
         ("technov_2", "https://technov-shop.ru/product/3070", 7500, None, IN),
+        ("souz-pribor_1", "https://www.souz-pribor.ru/p/", 21780.86, None, PRE),
+        ("souz-pribor_2", "https://www.souz-pribor.ru/p/", 2490, None, IN),
         ("kns_1", "https://www.kns.ru/p/", 36518, 33198, IN),
         ("kns_2", "https://www.kns.ru/p/", 29564, 26634, IN),
         ("nix_1", "https://www.nix.ru/p", 33545, None, IN),
@@ -36,6 +38,20 @@ def test_real_pages(fixture, url, regular, sale, availability):
         path = FIXTURES / f"{fixture}.json"  # сайты, где цена в JSON (SITE_APIS)
     html = path.read_text(encoding="utf-8")
     result = parse(url, html)
-    assert result.regular_price == regular * 100
+    assert result.regular_price == round(regular * 100)
     assert result.sale_price == (sale * 100 if sale else None)
     assert result.availability == availability
+
+
+def test_souz_pribor_price_on_request():
+    """«По запросу» — цены нет, хотя в JSON-LD стоит 0."""
+    html = (FIXTURES / "souz-pribor_3.html").read_text(encoding="utf-8")
+    assert parse("https://www.souz-pribor.ru/p/", html) is None
+
+
+def test_germantools_image_from_main_domain():
+    """Фото — с www.germantools.ru: pic.germantools.ru с сервера не отвечает."""
+    html = (FIXTURES / "germantools_2.html").read_text(encoding="utf-8")
+    assert site_image("https://www.germantools.ru/p/", html) == (
+        "https://www.germantools.ru/upload/iblock/8a0/kumigchbknc5zmdiq5xddkmqb4sd9qap.jpg"
+    )
