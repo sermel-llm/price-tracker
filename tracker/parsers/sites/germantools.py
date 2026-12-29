@@ -1,3 +1,5 @@
+from urllib.parse import urljoin
+
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from tracker.models import Availability
@@ -34,3 +36,13 @@ def parse_germantools(html: str) -> PriceResult | None:
     if old_price and old_price > price:
         return PriceResult(regular_price=old_price, sale_price=price, availability=availability)
     return PriceResult(regular_price=price, availability=availability)
+
+
+def germantools_image(html: str) -> str | None:
+    """Главное фото товара с основного домена.
+
+    В og:image и JSON-LD — адрес на pic.germantools.ru, который с сервера не отвечает.
+    """
+    node = HTMLParser(html).css_first('img.zoomClick[itemprop="image"]')
+    src = node.attributes.get("src") if node else None
+    return urljoin("https://www.germantools.ru/", src) if src else None

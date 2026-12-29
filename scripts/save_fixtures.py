@@ -20,6 +20,9 @@ URLS = [
     "https://www.regard.ru/product/681414/operativnaia-pamiat-16gb-ddr5-5600mhz-crucial-so-dimm-ct16g56c46s5",
     "https://www.regard.ru/product/737812/nakopitel-ssd-1tb-samsung-9100-pro-mz-vap1t0bw",
     "https://www.regard.ru/product/766721/operativnaia-pamiat-16gb-ddr5-5600mhz-crucial-so-dimm-ct16g56c46s5-oem",
+    "https://www.souz-pribor.ru/product/st-862d/",
+    "https://www.souz-pribor.ru/product/amo-h605/",
+    "https://www.souz-pribor.ru/product/atr-1122/",
     "https://www.xcom-shop.ru/crucial_ct16g56c46s5_1139098.html",
     "https://www.xcom-shop.ru/samsung_9100_pro_1199207.html",
 ]

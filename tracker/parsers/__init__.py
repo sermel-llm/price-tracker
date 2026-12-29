@@ -4,14 +4,16 @@ from urllib.parse import urlparse
 from tracker.parsers.base import PriceResult
 from tracker.parsers.generic import parse_generic
 from tracker.parsers.sites.amazon import AMAZON_DOMAINS, amazon_image, parse_amazon
-from tracker.parsers.sites.germantools import parse_germantools
+from tracker.parsers.sites.germantools import germantools_image, parse_germantools
 from tracker.parsers.sites.kns import parse_kns
+from tracker.parsers.sites.souz_pribor import parse_souz_pribor
 from tracker.parsers.sites.technov import parse_technov, technov_api_url, technov_image
 
 SITE_PARSERS = {
     **{domain: parse_amazon for domain in AMAZON_DOMAINS},
     "germantools.ru": parse_germantools,
     "kns.ru": parse_kns,
+    "souz-pribor.ru": parse_souz_pribor,
     "technov-shop.ru": parse_technov,
 }
 
@@ -24,6 +26,7 @@ SITE_APIS: dict[str, Callable[[str], str | None]] = {
 # Картинка товара, когда её нельзя найти в HTML (og:image и т. п.)
 SITE_IMAGES: dict[str, Callable[[str], str | None]] = {
     **{domain: amazon_image for domain in AMAZON_DOMAINS},
+    "germantools.ru": germantools_image,
     "technov-shop.ru": technov_image,
 }
 
